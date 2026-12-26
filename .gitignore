@@ -1,0 +1,22 @@
+# Never publish local game copies, backups or player data.
+*.[eE][xX][eE]
+*.[dD][lL][lL]
+*.bak
+*.storage
+*.sav
+*.log
+.cmts-*
+*.zip
+*.7z
+*.rar
+
+# Local Python and editor files
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

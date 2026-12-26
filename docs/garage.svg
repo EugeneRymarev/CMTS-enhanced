@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 840 196" width="840" height="196" role="img" aria-labelledby="title">
+  <title id="title">Eight shelves and one plant occupy two cells instead of nine</title>
+  <defs>
+    <g id="slot">
+      <rect width="68" height="68" rx="8" fill="#21394b" stroke="#40586a"/>
+    </g>
+    <g id="shelf">
+      <use xlink:href="#slot"/>
+      <path d="M15 52V17H53V52M15 33H53M15 48H53" stroke="#ca9562" stroke-width="4" fill="none"/>
+      <path d="M13 15H55M13 30H55M13 45H55" stroke="#ffda91" stroke-width="4"/>
+    </g>
+    <g id="plant">
+      <use xlink:href="#slot"/>
+      <path d="M34 42V18" stroke="#87d5a7" stroke-width="3"/>
+      <path fill="#8ddaaa" d="M34 37Q16 37 15 20Q33 20 34 37M34 29Q34 12 53 12Q51 29 34 29"/>
+      <path d="M22 39H46L42 55H26Z" fill="#df875d"/>
+      <path d="M20 39H48" stroke="#ffbd8d" stroke-width="5"/>
+    </g>
+  </defs>
+  <rect width="840" height="196" rx="14" fill="#102434"/>
+  <g transform="translate(36 26)">
+    <use xlink:href="#shelf"/><use xlink:href="#shelf" x="76"/><use xlink:href="#shelf" x="152"/>
+    <use xlink:href="#shelf" x="228"/><use xlink:href="#shelf" x="304"/>
+    <use xlink:href="#shelf" y="76"/><use xlink:href="#shelf" x="76" y="76"/>
+    <use xlink:href="#shelf" x="152" y="76"/><use xlink:href="#plant" x="228" y="76"/>
+  </g>
+  <path d="M465 98H536M515 77L536 98L515 119" fill="none" stroke="#70decf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <g transform="translate(604 52) scale(1.35)">
+    <use xlink:href="#shelf"/><use xlink:href="#plant" x="76"/>
+    <rect x="48" y="43" width="19" height="23" rx="3" fill="#08131d"/>
+    <path d="M53 47H62V62H53ZM53 54.5H62" fill="none" stroke="#fff8cf" stroke-width="3"/>
+  </g>
+</svg>

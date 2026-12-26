@@ -1,0 +1,248 @@
+"""CMTS-enhanced command line and interactive patcher. Python 3.10+, no dependencies."""
+import argparse
+import hashlib
+import locale
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+
+import cmts531 as game
+
+
+class PatchError(Exception):
+    """A precondition failed. Leave the destination alone."""
+
+
+def tr(en, ru):
+    return ru if language == "ru" else en
+
+
+language = "en"
+
+
+def label(state):
+    return {
+        game.ORIGINAL: tr("original", "оригинал"),
+        game.TEXT: tr("text layout", "текст"),
+        game.GARAGE: tr("garage stacks", "стопки в гараже"),
+        game.ALL: tr("text + garage", "текст + гараж"),
+        game.LEGACY: tr("v4 (old garage)", "v4 (старый гараж)"),
+    }[state]
+
+
+def read_known(path, optional=False):
+    """Accept only regular, local game files with a supported complete digest."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if optional:
+            return None
+        raise PatchError(tr("File not found", "Файл не найден") + f" — {path}") from None
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink > 1
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise PatchError(tr("Expected a regular file without links",
+                            "Нужен обычный файл без ссылок") + f" — {path}")
+    if info.st_size > game.ORIGINAL_SIZE + 2048:
+        raise PatchError(tr("Unsupported file size", "Неподдерживаемый размер файла") + f" — {path}")
+    data = path.read_bytes()
+    if game.identify(data) is None:
+        raise PatchError(tr("Unsupported or modified build", "Неизвестная или изменённая сборка")
+                         + f" — {path}\nSHA-256 {hashlib.sha256(data).hexdigest()}")
+    return data
+
+
+def publish(path, data, previous, mode):
+    """Stage a verified file next to its destination. Never truncate the live file."""
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".cmts-", delete=False)
+    staged = Path(stream.name)
+    try:
+        with stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if staged.read_bytes() != data:
+            raise PatchError(tr("Temporary file verification failed",
+                                "Не удалось проверить временный файл"))
+        if os.name != "nt":
+            staged.chmod(stat.S_IMODE(mode) & 0o777)
+        if read_known(path, optional=True) != previous:
+            raise PatchError(tr("Destination changed during patching",
+                                "Целевой файл изменился во время работы") + f" — {path}")
+        if previous is not None:
+            os.replace(staged, path)
+        elif os.name == "nt":
+            os.rename(staged, path)  # Windows refuses to replace an existing file.
+        else:
+            os.link(staged, path)
+            staged.unlink()
+        if read_known(path) != data:
+            raise PatchError(tr("Final verification failed", "Итоговая проверка не пройдена"))
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def backup_for(path):
+    return path.with_name(path.name + ".cmts.bak")
+
+
+def ensure_backup(path, data):
+    backup = backup_for(path)
+    saved = read_known(backup, optional=True)
+    if saved is None:
+        publish(backup, data, None, path.stat().st_mode)
+        print(tr("Backup created", "Создана резервная копия"), backup)
+    elif game.combine(game.identify(saved), game.identify(data)) != game.identify(data):
+        raise PatchError(tr("Conflicting backup", "Несовместимая резервная копия") + f" — {backup}")
+
+
+def restore(path):
+    current = read_known(path)
+    backup = read_known(backup_for(path))
+    if current == backup:
+        print(tr("Already restored. No changes.", "Файл уже восстановлен. Изменений нет."))
+        return
+    if game.combine(game.identify(backup), game.identify(current)) != game.identify(current):
+        raise PatchError(tr("Backup does not match this installation",
+                            "Резервная копия не подходит для этой установки"))
+    publish(path, backup, current, path.stat().st_mode)
+    print(tr("Restored", "Восстановлено"), path, f"({label(game.identify(backup))})")
+
+
+def apply(source, request, *, output=None, in_place=False):
+    if request not in game.MODES or (in_place and output is not None):
+        raise PatchError(tr("Invalid selection", "Некорректный выбор"))
+    original = read_known(source)
+    current = game.identify(original)
+    dest = source if in_place else (output or source.with_name("game-ui.exe"))
+    if dest.suffix.lower() != ".exe":
+        raise PatchError(tr("The output must end in .exe", "Выходной файл должен иметь расширение .exe"))
+    old = original if in_place else read_known(dest, optional=True)
+    if output is None and old is None and game.combine(current, request) == current:
+        print(tr("Already applied. No changes.", "Уже применено. Изменений нет."), source)
+        return
+    if not in_place and old is not None and source.samefile(dest):
+        if game.combine(current, request) == current:
+            print(tr("Already applied. No changes.", "Уже применено. Изменений нет."))
+            return
+        raise PatchError(tr("Use --in-place to change the input file",
+                            "Для изменения входного файла укажите --in-place"))
+    if old is not None and not in_place and game.identify(old) == game.ORIGINAL:
+        raise PatchError(tr("Output contains an original game. Choose a different output name.",
+                            "По этому пути лежит оригинал игры. Выберите другое имя."))
+    existing = game.identify(old) if old is not None else game.ORIGINAL
+    wanted = game.combine(current, existing, request)
+    if old is not None and wanted == existing:
+        print(tr("Already applied. No changes.", "Уже применено. Изменений нет."),
+              dest, f"({label(existing)})")
+        return
+    if wanted == current:
+        result = original
+    else:
+        result = game.build(original, wanted)
+    if game.identify(result) != wanted:
+        raise PatchError(tr("Unexpected output", "Непредвиденный результат"))
+    if in_place:
+        ensure_backup(source, original)
+    if read_known(source) != original:
+        raise PatchError(tr("Input changed during patching", "Входной файл изменился во время работы"))
+    publish(dest, result, old, source.stat().st_mode)
+    print(tr("Verified", "Проверено"), dest, f"({label(wanted)})")
+    print("SHA-256", game.SHA256[wanted])
+
+
+def menu():
+    print(tr("Select a patch", "Выберите исправление"))
+    for i, name in enumerate(game.MODES, 1):
+        print(f"  {i}. {label(name)}")
+    print(tr("  0. Cancel", "  0. Отмена"))
+    while True:
+        choice = input("> ").strip()
+        if choice in ("", "0"):
+            return None
+        if choice in ("1", "2", "3"):
+            return game.MODES[int(choice) - 1]
+
+
+def get_path(value):
+    if value is None:
+        for folder in (Path.cwd(), Path(__file__).resolve().parent):
+            if (folder / "game.exe").is_file():
+                return folder / "game.exe"
+        value = input(tr("Path to game.exe or game directory\n",
+                         "Путь к game.exe или папке игры\n") + "> ").strip().strip('"')
+        if not value:
+            raise PatchError(tr("No path provided", "Не указан путь"))
+    path = Path(value).expanduser()
+    if path.is_dir():
+        path = path / "game.exe"
+    if path.suffix.lower() != ".exe":
+        raise PatchError(tr("Select a game .exe file", "Выберите файл игры с расширением .exe"))
+    return path
+
+
+def main(argv=None):
+    global language
+    language = "ru" if (locale.getlocale()[0] or "").lower().startswith("ru") else "en"
+    pre = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    pre.add_argument("--lang", choices=("en", "ru"), default=language, help="English / Русский")
+    language = pre.parse_known_args(argv)[0].lang
+    parser = argparse.ArgumentParser(
+        parents=[pre], allow_abbrev=False,
+        description=tr("CMTS 5.3.1 x64 | Close the game first. Default output is game-ui.exe.",
+                       "CMTS 5.3.1 x64 | Закройте игру. По умолчанию создаётся game-ui.exe."))
+    parser.add_argument("file", nargs="?", help=tr("EXE or game directory", "EXE или папка игры"))
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--patch", choices=game.MODES,
+                        help=tr("Omit to open the menu", "Без этого параметра откроется меню"))
+    action.add_argument("--status", action="store_true",
+                        help=tr("Identify the given EXE only", "Проверить указанный EXE без изменений"))
+    action.add_argument("--restore", action="store_true",
+                        help=tr("Restore the in-place backup", "Восстановить файл из резервной копии"))
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("-o", "--output", type=Path,
+                             help=tr("Output EXE path", "Путь к выходному EXE"))
+    destination.add_argument("--in-place", action="store_true",
+                             help=tr("Back up and replace the input EXE", "Сохранить копию и заменить входной EXE"))
+    args = parser.parse_args(argv)
+    if (args.status or args.restore) and (args.in_place or args.output):
+        parser.error(tr("Do not specify a destination with --status or --restore",
+                        "Не задавайте выходной файл для --status или --restore"))
+    try:
+        path = get_path(args.file)
+        if args.restore:
+            restore(path)
+        elif args.status:
+            data = read_known(path)
+            print(path, f"({label(game.identify(data))})")
+            print("SHA-256", hashlib.sha256(data).hexdigest())
+        else:
+            choice = args.patch
+            if choice is None:
+                print(path, f"({label(game.identify(read_known(path)))})")
+                dest = path if args.in_place else (args.output or path.with_name("game-ui.exe"))
+                prior = read_known(dest, optional=True)
+                state = label(game.identify(prior)) if prior else tr("new file", "новый файл")
+                print(tr("Destination", "Куда записать"), dest, f"({state})")
+                if args.in_place:
+                    print(tr("In-place backup", "Резервная копия"), backup_for(path))
+                print(tr("Existing fixes are kept. Select 0 to cancel.",
+                         "Установленные исправления сохранятся. Для отмены выберите 0."))
+                choice = menu()
+            if choice:
+                apply(path, choice, output=args.output, in_place=args.in_place)
+        return 0
+    except (PatchError, ValueError, OSError) as exc:
+        print(tr("Error", "Ошибка"), exc, file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print(tr("Cancelled", "Отменено"), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
+    sys.exit(main())
