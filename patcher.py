@@ -10,7 +10,10 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1"
+VERSION = "0.1.1"
+DEFAULT_GAME_DIR = Path(
+    r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
+)
 
 
 class PatchError(Exception):
@@ -169,9 +172,11 @@ def menu(can_restore=False):
 def get_path(value):
     if value is None:
         app = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
-        for folder in (app.resolve().parent, Path.cwd()):
+        for folder in (DEFAULT_GAME_DIR, app.resolve().parent, Path.cwd()):
             if (folder / "game.exe").is_file():
                 return folder / "game.exe"
+        print(tr("Game not found in the default Steam folder",
+                 "Игра не найдена в стандартной папке Steam"), DEFAULT_GAME_DIR)
         value = input(tr("Path to game.exe or game directory\n",
                          "Путь к game.exe или папке игры\n") + "> ").strip().strip('"')
         if not value:
@@ -195,7 +200,8 @@ def main(argv=None):
         description=tr("CMTS 5.3.1 x64 | Close the game. By default, back up and patch game.exe.",
                        "CMTS 5.3.1 x64 | Закройте игру. По умолчанию создаётся резервная копия и изменяется game.exe."))
     parser.add_argument("--version", action="version", version=f"CMTS-enhanced {VERSION}")
-    parser.add_argument("file", nargs="?", help=tr("EXE or game directory", "EXE или папка игры"))
+    parser.add_argument("file", nargs="?", help=tr("EXE or directory. Default",
+                                                    "EXE или папка. По умолчанию") + f" — {DEFAULT_GAME_DIR}")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--patch", choices=game.MODES,
                         help=tr("Omit to open the menu", "Без этого параметра откроется меню"))

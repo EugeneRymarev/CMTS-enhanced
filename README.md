@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1)
+**[Download CMTS-enhanced 0.1.1 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.1/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.1)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage item stacks or both. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
@@ -13,8 +13,10 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 ## Quick start
 
 1. Close the game. Download `CMTS-enhanced.exe` from the release. No Python installation is required.
-2. Place the patcher next to `game.exe` and double-click it. You can also drag `game.exe` onto the patcher or enter the game directory when prompted.
+2. Double-click the patcher from any folder. By default it looks for `game.exe` in `C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator`.
 3. Check the displayed path, type an action number and press Enter. When the patcher reports “Verified”, launch the game in Steam.
+
+**Another Steam library?** Drag the desired `game.exe` onto the patcher or pass a file or directory on the command line. Explicit paths always win. Otherwise the patcher checks the default Steam folder, then its own folder and the working directory. If all three miss, it asks for a path.
 
 | Menu | Option | Changes on a clean build |
 | --- | --- | --- |
@@ -30,10 +32,17 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 ## Command line
 
-Set the game path for your installation in PowerShell. These commands demonstrate adding one fix at a time. Use `--patch all` to apply both at once.
+For the default Steam folder, omit the path. The first command only checks the detected file. The second applies both fixes.
 
 ```powershell
-$game = 'C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator\game.exe'
+.\CMTS-enhanced.exe --status
+.\CMTS-enhanced.exe --patch all
+```
+
+For a different Steam library, set your own path in the first line. This example installs each fix separately.
+
+```powershell
+$game = 'D:\SteamLibrary\steamapps\common\Crypto Miner Tycoon Simulator\game.exe'
 .\CMTS-enhanced.exe "$game" --status
 .\CMTS-enhanced.exe "$game" --patch text
 .\CMTS-enhanced.exe "$game" --patch garage
@@ -53,7 +62,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.1.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
@@ -112,7 +121,7 @@ The integration test checks both patch orders, repeated application and separati
 
 ### Building the Windows x64 executable
 
-Version 0.1 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.1 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0

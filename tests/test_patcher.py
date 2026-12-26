@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import io
 import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -40,6 +41,40 @@ class FileTests(unittest.TestCase):
             status = patcher.main([str(x) for x in args])
         self.assertEqual(status, result, out.getvalue())
         return out.getvalue()
+
+    def test_steam_default_from_another_directory(self):
+        other = self.folder.parent / "game.exe"
+        other.write_bytes(self.samples["v4"])
+        with (patch.object(patcher, "DEFAULT_GAME_DIR", self.folder),
+              patch.object(patcher, "__file__", str(other.with_name("patcher.py"))),
+              patch.object(Path, "cwd", return_value=other.parent)):
+            self.assertIn(str(self.source), self.cli("--status"))
+            with patch("builtins.input", return_value="3"):
+                self.cli()
+            self.assertEqual(self.source.read_bytes(), self.samples["all"])
+            self.assertEqual(self.backup.read_bytes(), self.samples["original"])
+            self.cli("--restore")
+            self.assertEqual(self.source.read_bytes(), self.samples["original"])
+            self.assertEqual(other.read_bytes(), self.samples["v4"])
+
+    def test_explicit_file_or_directory_beats_steam(self):
+        with patch.object(patcher, "DEFAULT_GAME_DIR", self.folder):
+            custom = self.folder.parent / "other.exe"
+            self.assertEqual(patcher.get_path(str(custom)), custom)
+            self.assertEqual(patcher.get_path(str(custom.parent)), custom.parent / "game.exe")
+
+    def test_missing_steam_install_falls_back_to_sibling_cwd_then_prompt(self):
+        elsewhere = self.folder.parent
+        with (patch.object(patcher, "DEFAULT_GAME_DIR", elsewhere / "missing"),
+              patch.object(sys, "frozen", True, create=True),
+              patch.object(sys, "executable", str(self.folder / "patcher.exe")),
+              patch.object(Path, "cwd", return_value=elsewhere)):
+            self.assertEqual(patcher.get_path(None), self.source)
+            with patch.object(sys, "executable", str(elsewhere / "patcher.exe")):
+                with patch.object(Path, "cwd", return_value=self.folder):
+                    self.assertEqual(patcher.get_path(None), self.source)
+                with patch("builtins.input", return_value=f'"{self.folder}"'):
+                    self.assertIn(str(self.source), self.cli("--status"))
 
     def test_menu(self):
         for number, mode in enumerate(game.MODES, 1):
