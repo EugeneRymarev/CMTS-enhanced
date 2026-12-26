@@ -2,7 +2,9 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-An unofficial Python patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage item stacks or both. The default command writes a separate `game-ui.exe` and leaves `game.exe` intact.
+**[Download CMTS-enhanced 0.1 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1)
+
+An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage item stacks or both. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
 ![Diagram showing eight shelves and a plant grouped into two garage cells](docs/garage.svg)
 
@@ -10,66 +12,52 @@ An unofficial Python patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows 
 
 ## Quick start
 
-1. Close the game. Use **Python 3.10 or newer**. No packages or network connection are needed to run the patcher.
-2. [Download the repository ZIP](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip), extract it, and open PowerShell in the folder containing `patcher.py` and `cmts531.py`. Keep those files together.
-3. Run the menu and enter the path to your own `game.exe` or game directory. If the original is in the current folder or next to the script, the patcher finds it there.
-
-```powershell
-python .\patcher.py --lang en
-```
+1. Close the game. Download `CMTS-enhanced.exe` from the release. No Python installation is required.
+2. Place the patcher next to `game.exe` and double-click it. You can also drag `game.exe` onto the patcher or enter the game directory when prompted.
+3. Check the displayed path, type an action number and press Enter. When the patcher reports “Verified”, launch the game in Steam.
 
 | Menu | Option | Changes on a clean build |
 | --- | --- | --- |
 | 1 | `--patch text` | Five UI layout fixes from v3 |
 | 2 | `--patch garage` | Garage stacking with the v5 matching rules |
 | 3 | `--patch all` | Both features, identical to the combined v5 build |
+| 4 | `--restore` | Restore the EXE when a backup exists |
 | 0 | | Exit without writing |
 
-**Start the patched copy.** Keep Steam running and launch `game-ui.exe` from the game folder. The patcher does not change Steam launch options. If Steam starts the original instead, set the game's launch options to the following line, adjusting the path for your library. Save any previous setting first.
+**Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **4**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
-```text
-"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator\game-ui.exe" %command%
-```
+**Upgrading from an earlier copy.** Standard Steam launches need no changes. If you previously set a custom launch option to run `game-ui.exe`, remove that override once and keep your other options. The patcher leaves Steam settings and the old copy untouched.
 
-To go back, restore the previous launch options and launch `game.exe`. You can remove the separate copy after closing the game.
+## Command line
 
-## Command examples
-
-Run these from the extracted project directory. Adjust the first line for your installation. If your Python launcher is `py`, substitute `py -3` for `python`.
+Set the game path for your installation in PowerShell. These commands demonstrate adding one fix at a time. Use `--patch all` to apply both at once.
 
 ```powershell
 $game = 'C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator\game.exe'
-python .\patcher.py "$game" --status
-python .\patcher.py "$game" --patch text
-python .\patcher.py "$game" --patch garage
-python .\patcher.py "$game" --patch all
-python .\patcher.py (Join-Path (Split-Path $game) 'game-ui.exe') --status
+.\CMTS-enhanced.exe "$game" --status
+.\CMTS-enhanced.exe "$game" --patch text
+.\CMTS-enhanced.exe "$game" --patch garage
+.\CMTS-enhanced.exe "$game" --patch all
 ```
 
-The first patch creates a text-only copy. The second adds garage stacks to that copy. The third reports **Already applied** and leaves the file and its timestamp alone. `--status` checks only the specified file, so the original still reports `original`.
+`--status` only checks the file. The first patch saves a backup and fixes the layout. The next adds garage stacks. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
 
-Selections are **additive**. To keep separate variants, start each command from the original and use different, unused output paths.
+Patches are additive. To go from both fixes to just one, restore your clean backup first. To make a separate variant, use `-o`.
 
 ```powershell
-$folder = Split-Path $game
-python .\patcher.py "$game" --patch text -o "$folder\game-text.exe"
-python .\patcher.py "$game" --patch garage -o "$folder\game-garage.exe"
+.\CMTS-enhanced.exe "$game" --restore
+.\CMTS-enhanced.exe "$game" --patch garage -o (Join-Path (Split-Path $game) 'game-garage.exe')
 ```
 
-An explicit `-o` can also copy a supported, already patched input to a new name. To update a file directly, use the next section.
+With `-o`, the input is unchanged. A new copy inherits any fixes already present in the input file. Reusing a supported output also keeps the fixes in that file.
 
-### Replace the selected EXE and restore it
+### Running from source
 
-This mode is optional. To launch a modified `game.exe` through Steam's normal entry, first remove any launch option pointing to a separate copy.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
-python .\patcher.py "$game" --patch all --in-place
-python .\patcher.py "$game" --status
-# Later, with the game closed
-python .\patcher.py "$game" --restore
+python .\patcher.py --lang en
 ```
-
-Before the first in-place change the patcher saves `game.exe.cmts.bak` in the same directory. It never overwrites that backup. Restore returns the selected EXE to the state in its backup and keeps the backup. If you started with a supported patched file, the backup can itself be patched. Restore does not remove separate copies or change launch options.
 
 ## What changes
 
@@ -104,9 +92,9 @@ The player confirmed the combined v5 garage in game. The counts above and the ga
 
 - **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py).
 - **Earlier patches.** The patcher recognizes v3 as text-only, v4 as text plus older garage logic, and v5 as both. Requesting `garage` or `all` upgrades v4. Requesting `text` leaves v4 unchanged.
-- **Unsupported or modified build.** Stop and check the path. Unknown inputs, outputs and backups are rejected. There is no force option. After a game update, check the new original before launching an older copy.
+- **Unsupported or modified build.** Stop and check the path. Unknown inputs, outputs and backups are rejected. There is no force option. After a game update, check the new executable with `--status` before applying any fixes.
 - **Access denied.** Close the game. Use `-o` with a writable folder if needed, then put the verified copy next to the game assets before launching it. Files with links and unrelated existing outputs are refused.
-- **Nothing changed.** Check the actual launch target with `--status`. An unchanged original and a patched copy can coexist. A new output path starts a separate variant.
+- **Nothing changed.** Check the actual launch target with `--status`. Check for an old Steam launch option pointing to `game-ui.exe`.
 - **Report a problem** in [Issues](https://github.com/EugeneRymarev/CMTS-enhanced/issues) with the game version, language, chosen mode, SHA-256 and reproduction steps. Remove personal paths. Do not attach game binaries or saves.
 
 ## Development
@@ -121,3 +109,12 @@ python -m unittest discover -s tests -v
 ```
 
 The integration test checks both patch orders, repeated application and separation of the two features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
+
+### Building the Windows x64 executable
+
+Version 0.1 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+
+```powershell
+python -m pip install pyinstaller==6.17.0
+python -m PyInstaller --clean --onefile --console --noupx --name CMTS-enhanced --version-file windows-version.txt patcher.py
+```

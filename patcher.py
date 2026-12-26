@@ -10,6 +10,8 @@ import tempfile
 
 import cmts531 as game
 
+VERSION = "0.1"
+
 
 class PatchError(Exception):
     """A precondition failed. Leave the destination alone."""
@@ -110,24 +112,19 @@ def restore(path):
     print(tr("Restored", "Восстановлено"), path, f"({label(game.identify(backup))})")
 
 
-def apply(source, request, *, output=None, in_place=False):
-    if request not in game.MODES or (in_place and output is not None):
+def apply(source, request, *, output=None):
+    if request not in game.MODES:
         raise PatchError(tr("Invalid selection", "Некорректный выбор"))
     original = read_known(source)
     current = game.identify(original)
-    dest = source if in_place else (output or source.with_name("game-ui.exe"))
+    in_place = output is None
+    dest = source if in_place else output
     if dest.suffix.lower() != ".exe":
         raise PatchError(tr("The output must end in .exe", "Выходной файл должен иметь расширение .exe"))
     old = original if in_place else read_known(dest, optional=True)
-    if output is None and old is None and game.combine(current, request) == current:
-        print(tr("Already applied. No changes.", "Уже применено. Изменений нет."), source)
-        return
     if not in_place and old is not None and source.samefile(dest):
-        if game.combine(current, request) == current:
-            print(tr("Already applied. No changes.", "Уже применено. Изменений нет."))
-            return
-        raise PatchError(tr("Use --in-place to change the input file",
-                            "Для изменения входного файла укажите --in-place"))
+        raise PatchError(tr("Omit --output to patch the input file",
+                            "Для изменения входного файла уберите --output"))
     if old is not None and not in_place and game.identify(old) == game.ORIGINAL:
         raise PatchError(tr("Output contains an original game. Choose a different output name.",
                             "По этому пути лежит оригинал игры. Выберите другое имя."))
@@ -152,22 +149,27 @@ def apply(source, request, *, output=None, in_place=False):
     print("SHA-256", game.SHA256[wanted])
 
 
-def menu():
-    print(tr("Select a patch", "Выберите исправление"))
+def menu(can_restore=False):
+    print(tr("Select an action", "Выберите действие"))
     for i, name in enumerate(game.MODES, 1):
         print(f"  {i}. {label(name)}")
+    if can_restore:
+        print(tr("  4. Restore from backup", "  4. Восстановить из резервной копии"))
     print(tr("  0. Cancel", "  0. Отмена"))
     while True:
         choice = input("> ").strip()
         if choice in ("", "0"):
             return None
+        if choice == "4" and can_restore:
+            return "restore"
         if choice in ("1", "2", "3"):
             return game.MODES[int(choice) - 1]
 
 
 def get_path(value):
     if value is None:
-        for folder in (Path.cwd(), Path(__file__).resolve().parent):
+        app = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
+        for folder in (app.resolve().parent, Path.cwd()):
             if (folder / "game.exe").is_file():
                 return folder / "game.exe"
         value = input(tr("Path to game.exe or game directory\n",
@@ -190,8 +192,9 @@ def main(argv=None):
     language = pre.parse_known_args(argv)[0].lang
     parser = argparse.ArgumentParser(
         parents=[pre], allow_abbrev=False,
-        description=tr("CMTS 5.3.1 x64 | Close the game first. Default output is game-ui.exe.",
-                       "CMTS 5.3.1 x64 | Закройте игру. По умолчанию создаётся game-ui.exe."))
+        description=tr("CMTS 5.3.1 x64 | Close the game. By default, back up and patch game.exe.",
+                       "CMTS 5.3.1 x64 | Закройте игру. По умолчанию создаётся резервная копия и изменяется game.exe."))
+    parser.add_argument("--version", action="version", version=f"CMTS-enhanced {VERSION}")
     parser.add_argument("file", nargs="?", help=tr("EXE or game directory", "EXE или папка игры"))
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--patch", choices=game.MODES,
@@ -202,36 +205,43 @@ def main(argv=None):
                         help=tr("Restore the in-place backup", "Восстановить файл из резервной копии"))
     destination = parser.add_mutually_exclusive_group()
     destination.add_argument("-o", "--output", type=Path,
-                             help=tr("Output EXE path", "Путь к выходному EXE"))
+                             help=tr("Write a separate EXE and keep the input unchanged",
+                                     "Записать отдельный EXE и сохранить входной файл без изменений"))
     destination.add_argument("--in-place", action="store_true",
-                             help=tr("Back up and replace the input EXE", "Сохранить копию и заменить входной EXE"))
+                             help=tr("Back up and patch the input EXE (default)",
+                                     "Создать резервную копию и изменить входной EXE (по умолчанию)"))
     args = parser.parse_args(argv)
     if (args.status or args.restore) and (args.in_place or args.output):
         parser.error(tr("Do not specify a destination with --status or --restore",
                         "Не задавайте выходной файл для --status или --restore"))
     try:
+        choice = "restore" if args.restore else args.patch
+        if choice is None and not args.status:
+            print(f"CMTS-enhanced {VERSION} | Crypto Miner Tycoon Simulator 5.3.1 x64")
+            print(tr("Close the game before continuing.", "Закройте игру перед продолжением."))
         path = get_path(args.file)
-        if args.restore:
-            restore(path)
-        elif args.status:
+        if args.status:
             data = read_known(path)
             print(path, f"({label(game.identify(data))})")
             print("SHA-256", hashlib.sha256(data).hexdigest())
-        else:
-            choice = args.patch
-            if choice is None:
-                print(path, f"({label(game.identify(read_known(path)))})")
-                dest = path if args.in_place else (args.output or path.with_name("game-ui.exe"))
-                prior = read_known(dest, optional=True)
+            return 0
+        if choice is None:
+            print(path, f"({label(game.identify(read_known(path)))})")
+            if args.output is None:
+                print(tr("The selected EXE will be patched in place.",
+                         "Исправления будут внесены в выбранный EXE."))
+                print(tr("Backup", "Резервная копия"), backup_for(path))
+            else:
+                prior = read_known(args.output, optional=True)
                 state = label(game.identify(prior)) if prior else tr("new file", "новый файл")
-                print(tr("Destination", "Куда записать"), dest, f"({state})")
-                if args.in_place:
-                    print(tr("In-place backup", "Резервная копия"), backup_for(path))
-                print(tr("Existing fixes are kept. Select 0 to cancel.",
-                         "Установленные исправления сохранятся. Для отмены выберите 0."))
-                choice = menu()
-            if choice:
-                apply(path, choice, output=args.output, in_place=args.in_place)
+                print(tr("Separate copy", "Отдельная копия"), args.output, f"({state})")
+            print(tr("Applying a patch keeps existing fixes.",
+                     "При установке уже применённые исправления сохранятся."))
+            choice = menu(can_restore=args.output is None and backup_for(path).is_file())
+        if choice == "restore":
+            restore(path)
+        elif choice:
+            apply(path, choice, output=args.output)
         return 0
     except (PatchError, ValueError, OSError) as exc:
         print(tr("Error", "Ошибка"), exc, file=sys.stderr)
@@ -245,4 +255,13 @@ if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty():
             stream.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    result = main()
+    # Keep the result visible on double-click and drag-and-drop. Scripted
+    # commands and redirected input never wait for an extra keystroke.
+    if (getattr(sys, "frozen", False) and sys.stdin.isatty()
+            and not any(arg.startswith("-") for arg in sys.argv[1:])):
+        try:
+            input(tr("Press Enter to close.", "Нажмите Enter, чтобы закрыть окно."))
+        except (EOFError, KeyboardInterrupt):
+            pass
+    sys.exit(result)

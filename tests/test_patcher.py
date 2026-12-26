@@ -50,26 +50,57 @@ class FileTests(unittest.TestCase):
         with patch("builtins.input", return_value="0"):
             self.cli(self.source)
         self.assertFalse(self.output.exists())
+        self.assertFalse(self.backup.exists())
+        self.assertEqual(self.source.read_bytes(), self.samples["original"])
+
+    def test_default_menu_and_restore(self):
+        with patch("builtins.input", return_value="3"):
+            message = self.cli(self.folder, "--lang", "ru")
+        self.assertIn("game.exe.cmts.bak", message)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(self.source.read_bytes(), self.samples["all"])
+        self.assertEqual(self.backup.read_bytes(), self.samples["original"])
+        with patch("builtins.input", return_value="4"):
+            self.cli(self.source)
+        self.assertEqual(self.source.read_bytes(), self.samples["original"])
+
+    def test_default_ignores_old_copy_and_backs_up_first(self):
+        self.output.write_bytes(self.samples["all"])
+        with patch.object(patcher, "publish", wraps=patcher.publish) as write:
+            self.cli(self.folder, "--patch", "garage")
+            self.assertEqual([call.args[0] for call in write.call_args_list],
+                             [self.backup, self.source])
+        self.assertEqual(self.output.read_bytes(), self.samples["all"])
+        self.assertEqual(self.source.read_bytes(), self.samples["garage"])
+        self.assertEqual(self.backup.read_bytes(), self.samples["original"])
+
+    def test_backup_failure_prevents_install(self):
+        with patch.object(patcher, "publish", side_effect=PermissionError("read-only")) as write:
+            self.cli(self.source, "--patch", "text", result=1)
+            self.assertEqual(write.call_count, 1)
+            self.assertEqual(write.call_args.args[0], self.backup)
+        self.assertEqual(self.source.read_bytes(), self.samples["original"])
+        self.assertFalse(self.output.exists())
 
     def test_copy_additive_and_already_applied(self):
         for first, second in (("text", "garage"), ("garage", "text")):
-            self.cli(self.source, "--patch", first)
+            self.cli(self.source, "--patch", first, "-o", self.output)
             self.assertEqual(self.output.read_bytes(), self.samples[first])
             with patch.object(patcher, "publish", side_effect=AssertionError):
-                result = self.cli(self.source, "--patch", first, "--lang", "ru")
+                result = self.cli(self.source, "--patch", first, "--lang", "ru", "-o", self.output)
                 self.assertIn("Уже применено", result)
-            self.cli(self.source, "--patch", second)
+            self.cli(self.source, "--patch", second, "-o", self.output)
             self.assertEqual(self.output.read_bytes(), self.samples["all"])
             with patch.object(patcher, "publish", side_effect=AssertionError):
                 for mode in game.MODES:
-                    self.cli(self.source, "--patch", mode)
+                    self.cli(self.source, "--patch", mode, "-o", self.output)
             self.output.unlink()
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.source.read_bytes(), self.samples["original"])
 
     def test_backup_once_and_restore(self):
-        self.cli(self.source, "--patch", "garage", "--in-place")
-        self.cli(self.source, "--patch", "text", "--in-place")
+        self.cli(self.source, "--patch", "garage")
+        self.cli(self.source, "--patch", "text")
         self.assertEqual(self.source.read_bytes(), self.samples["all"])
         self.assertEqual(self.backup.read_bytes(), self.samples["original"])
         with patch.object(patcher, "publish", side_effect=AssertionError):
@@ -82,20 +113,22 @@ class FileTests(unittest.TestCase):
             self.cli(self.source, "--restore")
 
     def test_legacy_upgrade(self):
-        self.output.write_bytes(self.samples["v4"])
+        self.source.write_bytes(self.samples["v4"])
         self.cli(self.source, "--patch", "text")
-        self.assertEqual(self.output.read_bytes(), self.samples["v4"])
+        self.assertEqual(self.source.read_bytes(), self.samples["v4"])
+        self.assertFalse(self.backup.exists())
         self.cli(self.source, "--patch", "garage")
-        self.assertEqual(self.output.read_bytes(), self.samples["all"])
+        self.assertEqual(self.source.read_bytes(), self.samples["all"])
+        self.assertEqual(self.backup.read_bytes(), self.samples["v4"])
 
     def test_status_and_unknown_files(self):
         self.assertIn("original", self.cli(self.source, "--lang", "en", "--status"))
         self.assertFalse(self.output.exists())
         self.output.write_bytes(b"unrelated")
-        self.cli(self.source, "--patch", "all", result=1)
+        self.cli(self.source, "--patch", "all", "-o", self.output, result=1)
         self.assertEqual(self.output.read_bytes(), b"unrelated")
         self.output.write_bytes(self.source.read_bytes())
-        self.cli(self.source, "--patch", "all", result=1)
+        self.cli(self.source, "--patch", "all", "-o", self.output, result=1)
         self.assertEqual(self.output.read_bytes(), self.source.read_bytes())
         self.cli(self.source, "--patch", "all", "-o", self.source, result=1)
         self.source.write_bytes(b"unknown version")
@@ -107,7 +140,7 @@ class FileTests(unittest.TestCase):
         self.cli(self.source, "--restore", result=1)
         for invalid in (b"damaged", self.samples["garage"]):
             self.backup.write_bytes(invalid)
-            self.cli(self.source, "--in-place", "--patch", "text", result=1)
+            self.cli(self.source, "--patch", "text", result=1)
             self.cli(self.source, "--restore", result=1)
             self.assertEqual(self.source.read_bytes(), self.samples["original"])
             self.assertEqual(self.backup.read_bytes(), invalid)

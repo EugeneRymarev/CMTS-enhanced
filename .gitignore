@@ -20,3 +20,8 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# PyInstaller output belongs in GitHub Releases.
+/build/
+/dist/
+/*.spec
