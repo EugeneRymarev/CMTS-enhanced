@@ -156,6 +156,29 @@ class FileTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), self.samples["all"])
         self.assertEqual(self.backup.read_bytes(), self.samples["v4"])
 
+    def test_upgrade_with_original_backup(self):
+        self.backup.write_bytes(self.samples["original"])
+        for previous, expected in (("garage-v5", "garage"), ("all-v5", "all")):
+            self.source.write_bytes(self.samples[previous])
+            with patch.object(patcher, "publish", wraps=patcher.publish) as write:
+                self.cli(self.source, "--patch", "garage")
+                self.assertEqual(self.source.read_bytes(), self.samples[expected])
+                self.cli(self.source, "--patch", "garage")
+                self.assertEqual(write.call_count, 1)
+                self.assertEqual(write.call_args.args[0], self.source)
+            self.assertEqual(self.backup.read_bytes(), self.samples["original"])
+            self.cli(self.source, "--restore")
+            self.assertEqual(self.source.read_bytes(), self.samples["original"])
+
+    def test_text_keeps_old_garage_until_explicit_upgrade(self):
+        self.source.write_bytes(self.samples["garage-v5"])
+        self.cli(self.source, "--patch", "text")
+        self.assertEqual(self.source.read_bytes(), self.samples["all-v5"])
+        self.cli(self.source, "--patch", "all")
+        self.assertEqual(self.source.read_bytes(), self.samples["all"])
+        self.cli(self.source, "--restore")
+        self.assertEqual(self.source.read_bytes(), self.samples["garage-v5"])
+
     def test_status_and_unknown_files(self):
         self.assertIn("original", self.cli(self.source, "--lang", "en", "--status"))
         self.assertFalse(self.output.exists())

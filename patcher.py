@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -34,6 +34,8 @@ def label(state):
         game.GARAGE: tr("garage stacks", "стопки в гараже"),
         game.ALL: tr("text + garage", "текст + гараж"),
         game.LEGACY: tr("v4 (old garage)", "v4 (старый гараж)"),
+        game.OLD_GARAGE: tr("garage 0.1/0.1.1", "гараж 0.1/0.1.1"),
+        game.OLD_ALL: tr("text + garage 0.1/0.1.1", "текст + гараж 0.1/0.1.1"),
     }[state]
 
 
@@ -139,6 +141,8 @@ def apply(source, request, *, output=None):
         return
     if wanted == current:
         result = original
+    elif wanted == game.OLD_ALL:
+        result = game.build(original if current == game.OLD_GARAGE else old, game.TEXT)
     else:
         result = game.build(original, wanted)
     if game.identify(result) != wanted:

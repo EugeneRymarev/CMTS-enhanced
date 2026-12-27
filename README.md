@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.1 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.1/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.1)
+**[Download CMTS-enhanced 0.1.2 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.2/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.2)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage item stacks or both. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
@@ -21,10 +21,12 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | Menu | Option | Changes on a clean build |
 | --- | --- | --- |
 | 1 | `--patch text` | Five UI layout fixes from v3 |
-| 2 | `--patch garage` | Garage stacking with the v5 matching rules |
-| 3 | `--patch all` | Both features, identical to the combined v5 build |
+| 2 | `--patch garage` | Stack unworn items and show wear on individual items |
+| 3 | `--patch all` | Both features |
 | 4 | `--restore` | Restore the EXE when a backup exists |
 | 0 | | Exit without writing |
+
+**Updating from 0.1 or 0.1.1?** Close the game and select **2** in the new patcher. Installed text fixes and the existing backup are preserved. Select **3** to install both features.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **4**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -62,7 +64,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.1.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.2.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
@@ -84,9 +86,10 @@ These adjustments apply to the selected executable in every language. They were 
 
 ### Garage
 
-- Matching items share one cell in each garage tab. A click selects one real item. When only one remains, the badge disappears. The store is unchanged.
-- “Полка 2x1 #4” and “Полка 2x1 #11” can stack. For comparison only, v5 ignores a trailing space, `#` and ASCII digits after a nonempty name. A custom name with that ending follows the same rule. “Полка 3x1 #4” and “Rack #2B” keep their distinguishing text.
-- Item definition, base name, wear, price, overclock and relevant state must match. Populated rigs, items with pending tasks and items carrying custom data stay separate. The inventory and save format do not change.
+- Matching items with zero wear share one cell per garage tab, even across purchase batches or after dismantling. A click selects one real item. When only one remains, the badge disappears. The store is unchanged.
+- Every worn item has its own cell, even when two wear values match. An amber percentage in the lower right shows wear. Positive wear below 0.01% reads `<0.01%`. Only fully worn items show `100%`.
+- “Полка 2x1 #4” and “Полка 2x1 #11” can stack. For comparison only, the patch ignores a trailing space, `#` and ASCII digits after a nonempty name. A custom name with that ending follows the same rule. “Полка 3x1 #4” and “Rack #2B” keep their distinguishing text.
+- Item definition, base name, price, overclock and relevant state must match. Populated rigs, items with pending tasks and items carrying custom data stay separate. The inventory and save format do not change.
 - Counts are per tab. **Recent items** has a limit of 200 individual entries before grouping. More than 65,536 distinct cells on one tab causes a fallback to the game's normal grid.
 
 | Example from a saved inventory | Before | After |
@@ -95,12 +98,12 @@ These adjustments apply to the selected executable in every language. They were 
 | Furniture | 9 cells | 8 shelves in one stack and 1 plant |
 | Recent items | 31 cells | 3 cells |
 
-The player confirmed the combined v5 garage in game. The counts above and the garage-only build were checked with the grid in an emulator.
+In a second inventory after dismantling, 20 of 22 air conditioners had zero wear and formed one stack. The remaining two had separate badges reading `2.66%` and `3.54%`. Both the garage-only and combined patches were tested in an emulator using saved item data.
 
 ## Compatibility and troubleshooting
 
 - **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py).
-- **Earlier patches.** The patcher recognizes v3 as text-only, v4 as text plus older garage logic, and v5 as both. Requesting `garage` or `all` upgrades v4. Requesting `text` leaves v4 unchanged.
+- **Earlier patches.** The patcher recognizes v3 (text), v4 and both v5 garage variants shipped with 0.1 and 0.1.1. Requesting `text` keeps the installed garage version. Use `garage` or `all` to update it.
 - **Unsupported or modified build.** Stop and check the path. Unknown inputs, outputs and backups are rejected. There is no force option. After a game update, check the new executable with `--status` before applying any fixes.
 - **Access denied.** Close the game. Use `-o` with a writable folder if needed, then put the verified copy next to the game assets before launching it. Files with links and unrelated existing outputs are refused.
 - **Nothing changed.** Check the actual launch target with `--status`. Check for an old Steam launch option pointing to `game-ui.exe`.
@@ -119,9 +122,11 @@ python -m unittest discover -s tests -v
 
 The integration test checks both patch orders, repeated application and separation of the two features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
 
+To run the optional garage tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping and wear labels with synthetic items and need no game files.
+
 ### Building the Windows x64 executable
 
-Version 0.1.1 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.2 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
