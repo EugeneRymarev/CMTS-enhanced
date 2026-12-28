@@ -97,9 +97,6 @@ class CaseTests(unittest.TestCase):
     def test_block_before_purchase(self):
         self.put(self.new + 0x60, "Q", 8)
         self.assertEqual(self.invoke(), 0)
-        self.put(self.new + 0x60, "Q", 0)
-        self.put(self.drive + 0x400, "i", 250)
-        self.assertEqual(self.invoke(), 0)
         self.assertEqual(self.events, [])
         self.assertEqual(self.get(self.old + 0x58), (self.vector,))
 
@@ -209,3 +206,39 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(self.invoke(), 0)
         self.assertEqual(self.children(self.old), parts)
         self.assertFalse(self.events)
+
+    def test_oversized_drive_returns_to_garage(self):
+        self.put(self.drive + 0x400, "i", 250)
+        self.assertEqual(self.invoke(), self.new)
+        self.assertEqual(self.children(self.new), [self.board])
+        self.assertEqual(self.events[-2:], [("reset", self.drive), ("garage", self.drive)])
+
+    def test_unmatched_board_keeps_children(self):
+        self.put(self.slots, "i", 12)
+        self.assertEqual(self.invoke(), self.new)
+        self.assertEqual(self.children(self.new), [self.drive])
+        self.assertEqual(self.events[-2:], [("reset", self.board), ("garage", self.board)])
+        self.assertEqual(self.get(self.board + 0x58), (0x260000,))
+        self.assertEqual(self.get(self.drive + 0x54, "h"), (1,))
+
+    def test_unsupported_psu_resets_efficiency_on_retained_tree(self):
+        psu, cpu = 0x280000, 0x281000
+        self.put(psu + 0x28, "Q", psu + 0x400)
+        self.put(psu + 0x630, "i", 11)
+        self.put(self.vector + 16, "Q", psu)
+        self.put(self.old + 0x60, "Q", self.vector + 24)
+        self.put(0x260000, "Q", cpu)
+        self.put(self.new + 0xd8, "d", 1.0)
+        self.assertEqual(self.invoke(), self.new)
+        self.assertEqual(self.children(self.new), [self.board, self.drive])
+        self.assertEqual(self.events[-2:], [("reset", psu), ("garage", psu)])
+        for item in (self.new, self.board, cpu, self.drive):
+            self.assertEqual(self.get(item + 0xd8, "d"), (1.0,))
+
+    def test_empty_case_when_nothing_fits(self):
+        self.put(self.new + 0x5a8, "Q", self.slots)
+        self.assertEqual(self.invoke(), self.new)
+        self.assertEqual(self.children(self.old), [])
+        self.assertEqual(self.children(self.new), [])
+        self.assertEqual([p for event, p in self.events[1:] if event == "garage"],
+                         [self.board, self.drive])

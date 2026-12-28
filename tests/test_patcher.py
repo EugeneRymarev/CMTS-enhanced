@@ -100,6 +100,18 @@ class FileTests(unittest.TestCase):
             self.assertIn("материнских" if lang == "ru" else "motherboard", lines[4])
             self.assertFalse(self.backup.exists())
 
+    def test_upgrade_cases_from_016(self):
+        for base, old in game.PARTIAL_BOARDS.items():
+            self.source.write_bytes(self.samples[old])
+            self.cli(self.source, "--patch", "power")
+            with_power = game.WITH_POWER.get(base, base)
+            self.assertEqual(self.source.read_bytes(), self.samples[game.PARTIAL_BOARDS[with_power]])
+            self.cli(self.source, "--patch", "cases")
+            self.assertEqual(self.source.read_bytes(), self.samples[game.WITH_CASES[with_power]])
+            self.cli(self.source, "--restore")
+            self.assertEqual(self.source.read_bytes(), self.samples[old])
+            self.backup.unlink()
+
     def test_upgrade_cases_from_015(self):
         for base, old in game.STRICT_CASES.items():
             self.source.write_bytes(self.samples[old])

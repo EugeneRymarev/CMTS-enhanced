@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -34,6 +34,11 @@ def label(state):
     if state == game.CASES:
         return tr("bulk case and motherboard transfers",
                   "перенос деталей при массовой замене корпусов и материнских плат")
+    if state in game.PARTIAL_BOARDS.values():
+        base = game.WITHOUT_CASES[state]
+        old = tr("partial transfers for motherboards only (0.1.6)",
+                 "частичный перенос только для материнских плат (0.1.6)")
+        return old if base == game.ORIGINAL else label(base) + " + " + old
     if state in game.STRICT_CASES.values():
         base = game.WITHOUT_CASES[state]
         old = tr("transfers only if all parts fit (0.1.5)", "перенос только при полной совместимости (0.1.5)")
@@ -185,8 +190,8 @@ def menu(can_restore=False):
         if feature != game.ALL:
             title = label(feature)
             print(f"  {number}. {title[:1].upper()}{title[1:]}")
-    print(tr("     Motherboard swaps send incompatible and excess parts to the garage.",
-             "     При замене платы несовместимые и лишние детали попадут в гараж."))
+    print(tr("     Incompatible and excess parts go to the garage in both types of swap.",
+             "     При обеих заменах несовместимые и лишние детали попадут в гараж."))
     restore_label = tr("  6. Restore from backup", "  6. Восстановление из резервной копии")
     if not can_restore:
         restore_label += tr(" (unavailable)", " (недоступно)")

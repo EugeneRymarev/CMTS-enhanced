@@ -51,8 +51,10 @@ WITH_CASES = {
 # Preserve earlier transfer rules when adding unrelated features.
 OLD_CASES = {k: k + "-cases-v014" for k in WITH_CASES}
 STRICT_CASES = {k: k + "-cases-v015" for k in WITH_CASES}
+PARTIAL_BOARDS = {k: k + "-cases-v016" for k in WITH_CASES}
 TRANSFER_VERSIONS = (
-    (16, WITH_CASES, cases531.RESULTS),
+    (17, WITH_CASES, cases531.RESULTS),
+    (16, PARTIAL_BOARDS, cases531.RESULTS_016),
     (15, STRICT_CASES, cases531.RESULTS_015),
     (14, OLD_CASES, cases531.OLD_RESULTS),
 )

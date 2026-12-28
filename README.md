@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.6 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.6/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.6)
+**[Download CMTS-enhanced 0.1.7 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.7/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.7)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers individually or install all four. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
@@ -28,7 +28,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1 through 0.1.5?** Close the game and select **5** to install transfers or upgrade the 0.1.4 or 0.1.5 transfer patch. Select **1** for all four features. Options 2–4 keep the installed transfer revision. The existing backup stays in place.
+**Upgrading from 0.1 through 0.1.6?** Close the game and select **5** to install transfers or upgrade the 0.1.4–0.1.6 transfer patch. Select **1** for all four features. Options 2–4 keep the installed transfer revision. The existing backup stays in place.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -68,7 +68,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.6.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.7.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
@@ -90,10 +90,11 @@ Open **Replace hardware** in the facility menu and select the old and new mother
 
 ### Bulk PC case replacement
 
-Open **Replace hardware** in the facility menu. Select the old model and an empty replacement case. The motherboard moves with its CPU, GPUs and RAM. The power supply, drives and other installed parts move to matching slots in the new case. Each component keeps its wear.
+Open **Replace hardware** in the facility menu and select the replacement case. Parts that fit move to available slots. Incompatible or excess parts keep their wear and return to the garage under Recent items.
 
-- With selling enabled, the estimate and payout include only the empty old case. Otherwise the empty case returns to the garage.
-- The search skips assembled PCs in the garage. With buying enabled, the game can purchase an empty case. If placement fails, that PC stays unchanged.
+- The motherboard stays together with its CPUs, RAM, GPUs and M.2 drives. If it cannot be installed, the entire board assembly returns to the garage.
+- For example, if there is no room for an SSD, the SSD goes to the garage while a compatible PSU and motherboard move to the new case. If nothing fits, the replacement case will be empty. Check the build before powering it on.
+- Only the empty old case is sold. With selling disabled, it also goes to the garage. The game skips populated cases. If an empty case cannot be obtained or purchased, the original PC stays unchanged.
 - Placement uses the first available space without trying every permutation. The limit is 128 direct children per case. Parts on the motherboard do not count towards it.
 
 **Example.** When switching from a quiet case to a dust-filter case, the SSD moves to a different bay while three GPUs stay on the same board. Save to a separate slot before the first batch. Restoring the EXE cannot undo changes to a save. Transfers were tested in an emulator, without a live game session.
@@ -163,7 +164,7 @@ To run the optional garage, power and transfer tests, install `unicorn==2.1.4` w
 
 ### Building the Windows x64 executable
 
-Version 0.1.6 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.7 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0

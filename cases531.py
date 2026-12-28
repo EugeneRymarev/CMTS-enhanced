@@ -21,6 +21,7 @@ CALLS = {
 }
 
 # Check empty template, type, sockets, exclusive slots and drive rectangles.
+# Mark unplaced case parts with slot -1 and keep scanning later children.
 PLAN = bytes.fromhex(
     "4883ec78"                 # 0000  sub rsp, 0x78
     "4c89442420"               # 0004  mov qword ptr [rsp + 0x20], r8
@@ -30,131 +31,139 @@ PLAN = bytes.fromhex(
     "4c8b4960"                 # 0017  mov r9, qword ptr [rcx + 0x60]
     "4c894c2438"               # 001b  mov qword ptr [rsp + 0x38], r9
     "4929c1"                   # 0020  sub r9, rax
-    "4981f900040000"           # 0023  cmp r9, 0x400
-    "0f87e1010000"             # 002a  ja 0x211
-    "4885d2"                   # 0030  test rdx, rdx
-    "0f84d8010000"             # 0033  je 0x211
-    "488b4258"                 # 0039  mov rax, qword ptr [rdx + 0x58]
-    "483b4260"                 # 003d  cmp rax, qword ptr [rdx + 0x60]
-    "0f85ca010000"             # 0041  jne 0x211
-    "488b5228"                 # 0047  mov rdx, qword ptr [rdx + 0x28]
-    "4885d2"                   # 004b  test rdx, rdx
-    "0f84bd010000"             # 004e  je 0x211
-    "488b4928"                 # 0054  mov rcx, qword ptr [rcx + 0x28]
-    "8b8230020000"             # 0058  mov eax, dword ptr [rdx + 0x230]
-    "3b8130020000"             # 005e  cmp eax, dword ptr [rcx + 0x230]
-    "0f85a7010000"             # 0064  jne 0x211
-    "83f806"                   # 006a  cmp eax, 6
-    "0f84a5010000"             # 006d  je 0x218
-    "83f805"                   # 0073  cmp eax, 5
-    "0f8595010000"             # 0076  jne 0x211
-    "83ba3402000004"           # 007c  cmp dword ptr [rdx + 0x234], 4
-    "0f8588010000"             # 0083  jne 0x211
-    "488b82a0010000"           # 0089  mov rax, qword ptr [rdx + 0x1a0]
-    "4889442440"               # 0090  mov qword ptr [rsp + 0x40], rax
-    "488b92a8010000"           # 0095  mov rdx, qword ptr [rdx + 0x1a8]
-    "4889542448"               # 009c  mov qword ptr [rsp + 0x48], rdx
-    "488b442430"               # 00a1  mov rax, qword ptr [rsp + 0x30]
-    "483b442438"               # 00a6  cmp rax, qword ptr [rsp + 0x38]
-    "0f8459010000"             # 00ab  je 0x20a
-    "488b00"                   # 00b1  mov rax, qword ptr [rax]
-    "4885c0"                   # 00b4  test rax, rax
-    "0f8454010000"             # 00b7  je 0x211
-    "488b4828"                 # 00bd  mov rcx, qword ptr [rax + 0x28]
-    "4885c9"                   # 00c1  test rcx, rcx
-    "0f8447010000"             # 00c4  je 0x211
-    "48894c2450"               # 00ca  mov qword ptr [rsp + 0x50], rcx
-    "31c0"                     # 00cf  xor eax, eax
-    "89442460"                 # 00d1  mov dword ptr [rsp + 0x60], eax
-    "488b542440"               # 00d5  mov rdx, qword ptr [rsp + 0x40]
-    "483b542448"               # 00da  cmp rdx, qword ptr [rsp + 0x48]
-    "0f832c010000"             # 00df  jae 0x211
-    "4889542458"               # 00e5  mov qword ptr [rsp + 0x58], rdx
-    "488b4c2450"               # 00ea  mov rcx, qword ptr [rsp + 0x50]
-    "e8cc7d1600"               # 00ef  call 0x167ec0
-    "488b542458"               # 00f4  mov rdx, qword ptr [rsp + 0x58]
-    "84c0"                     # 00f9  test al, al
-    "0f84cf000000"             # 00fb  je 0x1d0
-    "448b420c"                 # 0101  mov r8d, dword ptr [rdx + 0xc]
-    "448b4a10"                 # 0105  mov r9d, dword ptr [rdx + 0x10]
-    "833a0a"                   # 0109  cmp dword ptr [rdx], 0xa
-    "7513"                     # 010c  jne 0x121
-    "66837a3802"               # 010e  cmp word ptr [rdx + 0x38], 2
-    "740c"                     # 0113  je 0x121
-    "488b442450"               # 0115  mov rax, qword ptr [rsp + 0x50]
-    "448b00"                   # 011a  mov r8d, dword ptr [rax]
-    "448b4804"                 # 011d  mov r9d, dword ptr [rax + 4]
-    "4585c0"                   # 0121  test r8d, r8d
-    "0f8ee7000000"             # 0124  jle 0x211
-    "4585c9"                   # 012a  test r9d, r9d
-    "0f8ede000000"             # 012d  jle 0x211
-    "4181f8ff000000"           # 0133  cmp r8d, 0xff
-    "0f87d1000000"             # 013a  ja 0x211
-    "4181f900020000"           # 0140  cmp r9d, 0x200
-    "0f87c4000000"             # 0147  ja 0x211
-    "4531db"                   # 014d  xor r11d, r11d
-    "438d040b"                 # 0150  lea eax, [r11 + r9]
-    "3b4210"                   # 0154  cmp eax, dword ptr [rdx + 0x10]
-    "7f77"                     # 0157  jg 0x1d0
-    "4531d2"                   # 0159  xor r10d, r10d
-    "438d0402"                 # 015c  lea eax, [r10 + r8]
-    "3b420c"                   # 0160  cmp eax, dword ptr [rdx + 0xc]
-    "7f65"                     # 0163  jg 0x1ca
-    "488b4c2420"               # 0165  mov rcx, qword ptr [rsp + 0x20]
-    "483b4c2428"               # 016a  cmp rcx, qword ptr [rsp + 0x28]
-    "746f"                     # 016f  je 0x1e0
-    "0fb74104"                 # 0171  movzx eax, word ptr [rcx + 4]
-    "3b442460"                 # 0175  cmp eax, dword ptr [rsp + 0x60]
-    "7549"                     # 0179  jne 0x1c4
-    "833a0a"                   # 017b  cmp dword ptr [rdx], 0xa
-    "7550"                     # 017e  jne 0x1d0
-    "66837a3802"               # 0180  cmp word ptr [rdx + 0x38], 2
-    "7449"                     # 0185  je 0x1d0
-    "0fb701"                   # 0187  movzx eax, word ptr [rcx]
-    "0fb65106"                 # 018a  movzx edx, byte ptr [rcx + 6]
-    "01c2"                     # 018e  add edx, eax
-    "4139d2"                   # 0190  cmp r10d, edx
-    "7d2a"                     # 0193  jge 0x1bf
-    "438d1402"                 # 0195  lea edx, [r10 + r8]
-    "39c2"                     # 0199  cmp edx, eax
-    "7e22"                     # 019b  jle 0x1bf
-    "0fb74102"                 # 019d  movzx eax, word ptr [rcx + 2]
-    "0fb65107"                 # 01a1  movzx edx, byte ptr [rcx + 7]
-    "01c2"                     # 01a5  add edx, eax
-    "4139d3"                   # 01a7  cmp r11d, edx
-    "7d13"                     # 01aa  jge 0x1bf
-    "438d140b"                 # 01ac  lea edx, [r11 + r9]
-    "39c2"                     # 01b0  cmp edx, eax
-    "7e0b"                     # 01b2  jle 0x1bf
-    "488b542458"               # 01b4  mov rdx, qword ptr [rsp + 0x58]
-    "4183c20a"                 # 01b9  add r10d, 0xa
-    "eb9d"                     # 01bd  jmp 0x15c
-    "488b542458"               # 01bf  mov rdx, qword ptr [rsp + 0x58]
-    "4883c108"                 # 01c4  add rcx, 8
-    "eba0"                     # 01c8  jmp 0x16a
-    "4183c30a"                 # 01ca  add r11d, 0xa
-    "eb80"                     # 01ce  jmp 0x150
-    "4881c288000000"           # 01d0  add rdx, 0x88
-    "ff442460"                 # 01d7  inc dword ptr [rsp + 0x60]
-    "e9fafeffff"               # 01db  jmp 0xda
-    "66448911"                 # 01e0  mov word ptr [rcx], r10w
-    "6644895902"               # 01e4  mov word ptr [rcx + 2], r11w
-    "8b442460"                 # 01e9  mov eax, dword ptr [rsp + 0x60]
-    "66894104"                 # 01ed  mov word ptr [rcx + 4], ax
-    "44884106"                 # 01f1  mov byte ptr [rcx + 6], r8b
-    "44884907"                 # 01f5  mov byte ptr [rcx + 7], r9b
-    "488344242808"             # 01f9  add qword ptr [rsp + 0x28], 8
-    "488344243008"             # 01ff  add qword ptr [rsp + 0x30], 8
-    "e997feffff"               # 0205  jmp 0xa1
-    "b801000000"               # 020a  mov eax, 1
-    "eb02"                     # 020f  jmp 0x213
-    "31c0"                     # 0211  xor eax, eax
-    "4883c478"                 # 0213  add rsp, 0x78
-    "c3"                       # 0217  ret
-    "488b4c2430"               # 0218  mov rcx, qword ptr [rsp + 0x30]
-    "4c8b4c2438"               # 021d  mov r9, qword ptr [rsp + 0x38]
-    "e8d9030000"               # 0222  call 0x600
-    "ebea"                     # 0227  jmp 0x213
+    "41f6c107"                 # 0023  test r9b, 7
+    "754a"                     # 0027  jne 0x73
+    "4981f900040000"           # 0029  cmp r9, 0x400
+    "7741"                     # 0030  ja 0x73
+    "4885d2"                   # 0032  test rdx, rdx
+    "743c"                     # 0035  je 0x73
+    "488b4258"                 # 0037  mov rax, qword ptr [rdx + 0x58]
+    "483b4260"                 # 003b  cmp rax, qword ptr [rdx + 0x60]
+    "7532"                     # 003f  jne 0x73
+    "488b5228"                 # 0041  mov rdx, qword ptr [rdx + 0x28]
+    "4885d2"                   # 0045  test rdx, rdx
+    "7429"                     # 0048  je 0x73
+    "488b4928"                 # 004a  mov rcx, qword ptr [rcx + 0x28]
+    "8b8230020000"             # 004e  mov eax, dword ptr [rdx + 0x230]
+    "3b8130020000"             # 0054  cmp eax, dword ptr [rcx + 0x230]
+    "7517"                     # 005a  jne 0x73
+    "83f806"                   # 005c  cmp eax, 6
+    "0f84b1010000"             # 005f  je 0x216
+    "83f805"                   # 0065  cmp eax, 5
+    "7509"                     # 0068  jne 0x73
+    "83ba3402000004"           # 006a  cmp dword ptr [rdx + 0x234], 4
+    "7407"                     # 0071  je 0x7a
+    "31c0"                     # 0073  xor eax, eax
+    "4883c478"                 # 0075  add rsp, 0x78
+    "c3"                       # 0079  ret
+    "488b82a0010000"           # 007a  mov rax, qword ptr [rdx + 0x1a0]
+    "4889442440"               # 0081  mov qword ptr [rsp + 0x40], rax
+    "488b92a8010000"           # 0086  mov rdx, qword ptr [rdx + 0x1a8]
+    "4889542448"               # 008d  mov qword ptr [rsp + 0x48], rdx
+    "488b442430"               # 0092  mov rax, qword ptr [rsp + 0x30]
+    "483b442438"               # 0097  cmp rax, qword ptr [rsp + 0x38]
+    "0f846a010000"             # 009c  je 0x20c
+    "488b00"                   # 00a2  mov rax, qword ptr [rax]
+    "4885c0"                   # 00a5  test rax, rax
+    "74c9"                     # 00a8  je 0x73
+    "488b4828"                 # 00aa  mov rcx, qword ptr [rax + 0x28]
+    "4885c9"                   # 00ae  test rcx, rcx
+    "74c0"                     # 00b1  je 0x73
+    "48894c2450"               # 00b3  mov qword ptr [rsp + 0x50], rcx
+    "31c0"                     # 00b8  xor eax, eax
+    "89442460"                 # 00ba  mov dword ptr [rsp + 0x60], eax
+    "488b542440"               # 00be  mov rdx, qword ptr [rsp + 0x40]
+    "483b542448"               # 00c3  cmp rdx, qword ptr [rsp + 0x48]
+    "7211"                     # 00c8  jb 0xdb
+    "488b4c2428"               # 00ca  mov rcx, qword ptr [rsp + 0x28]
+    "48c701ffffffff"           # 00cf  mov qword ptr [rcx], 0xffffffffffffffff
+    "e920010000"               # 00d6  jmp 0x1fb
+    "4889542458"               # 00db  mov qword ptr [rsp + 0x58], rdx
+    "488b4c2450"               # 00e0  mov rcx, qword ptr [rsp + 0x50]
+    "e8d67d1600"               # 00e5  call 0x167ec0
+    "488b542458"               # 00ea  mov rdx, qword ptr [rsp + 0x58]
+    "84c0"                     # 00ef  test al, al
+    "0f84cf000000"             # 00f1  je 0x1c6
+    "448b420c"                 # 00f7  mov r8d, dword ptr [rdx + 0xc]
+    "448b4a10"                 # 00fb  mov r9d, dword ptr [rdx + 0x10]
+    "833a0a"                   # 00ff  cmp dword ptr [rdx], 0xa
+    "752d"                     # 0102  jne 0x131
+    "66837a3802"               # 0104  cmp word ptr [rdx + 0x38], 2
+    "7426"                     # 0109  je 0x131
+    "488b442450"               # 010b  mov rax, qword ptr [rsp + 0x50]
+    "448b00"                   # 0110  mov r8d, dword ptr [rax]
+    "448b4804"                 # 0113  mov r9d, dword ptr [rax + 4]
+    "4181f8ff000000"           # 0117  cmp r8d, 0xff
+    "0f87a2000000"             # 011e  ja 0x1c6
+    "4181f9ff000000"           # 0124  cmp r9d, 0xff
+    "0f8795000000"             # 012b  ja 0x1c6
+    "4585c0"                   # 0131  test r8d, r8d
+    "0f8e39ffffff"             # 0134  jle 0x73
+    "4585c9"                   # 013a  test r9d, r9d
+    "0f8e30ffffff"             # 013d  jle 0x73
+    "4531db"                   # 0143  xor r11d, r11d
+    "438d040b"                 # 0146  lea eax, [r11 + r9]
+    "3b4210"                   # 014a  cmp eax, dword ptr [rdx + 0x10]
+    "7f77"                     # 014d  jg 0x1c6
+    "4531d2"                   # 014f  xor r10d, r10d
+    "438d0402"                 # 0152  lea eax, [r10 + r8]
+    "3b420c"                   # 0156  cmp eax, dword ptr [rdx + 0xc]
+    "7f65"                     # 0159  jg 0x1c0
+    "488b4c2420"               # 015b  mov rcx, qword ptr [rsp + 0x20]
+    "483b4c2428"               # 0160  cmp rcx, qword ptr [rsp + 0x28]
+    "747b"                     # 0165  je 0x1e2
+    "0fb74104"                 # 0167  movzx eax, word ptr [rcx + 4]
+    "3b442460"                 # 016b  cmp eax, dword ptr [rsp + 0x60]
+    "7549"                     # 016f  jne 0x1ba
+    "833a0a"                   # 0171  cmp dword ptr [rdx], 0xa
+    "7550"                     # 0174  jne 0x1c6
+    "66837a3802"               # 0176  cmp word ptr [rdx + 0x38], 2
+    "7449"                     # 017b  je 0x1c6
+    "0fb701"                   # 017d  movzx eax, word ptr [rcx]
+    "0fb65106"                 # 0180  movzx edx, byte ptr [rcx + 6]
+    "01c2"                     # 0184  add edx, eax
+    "4139d2"                   # 0186  cmp r10d, edx
+    "7d2a"                     # 0189  jge 0x1b5
+    "438d1402"                 # 018b  lea edx, [r10 + r8]
+    "39c2"                     # 018f  cmp edx, eax
+    "7e22"                     # 0191  jle 0x1b5
+    "0fb74102"                 # 0193  movzx eax, word ptr [rcx + 2]
+    "0fb65107"                 # 0197  movzx edx, byte ptr [rcx + 7]
+    "01c2"                     # 019b  add edx, eax
+    "4139d3"                   # 019d  cmp r11d, edx
+    "7d13"                     # 01a0  jge 0x1b5
+    "438d140b"                 # 01a2  lea edx, [r11 + r9]
+    "39c2"                     # 01a6  cmp edx, eax
+    "7e0b"                     # 01a8  jle 0x1b5
+    "488b542458"               # 01aa  mov rdx, qword ptr [rsp + 0x58]
+    "4183c20a"                 # 01af  add r10d, 0xa
+    "eb9d"                     # 01b3  jmp 0x152
+    "488b542458"               # 01b5  mov rdx, qword ptr [rsp + 0x58]
+    "4883c108"                 # 01ba  add rcx, 8
+    "eba0"                     # 01be  jmp 0x160
+    "4183c30a"                 # 01c0  add r11d, 0xa
+    "eb80"                     # 01c4  jmp 0x146
+    "4881c288000000"           # 01c6  add rdx, 0x88
+    "ff442460"                 # 01cd  inc dword ptr [rsp + 0x60]
+    "66837c2460ff"             # 01d1  cmp word ptr [rsp + 0x60], -1
+    "0f8496feffff"             # 01d7  je 0x73
+    "e9e1feffff"               # 01dd  jmp 0xc3
+    "66448911"                 # 01e2  mov word ptr [rcx], r10w
+    "6644895902"               # 01e6  mov word ptr [rcx + 2], r11w
+    "8b442460"                 # 01eb  mov eax, dword ptr [rsp + 0x60]
+    "66894104"                 # 01ef  mov word ptr [rcx + 4], ax
+    "44884106"                 # 01f3  mov byte ptr [rcx + 6], r8b
+    "44884907"                 # 01f7  mov byte ptr [rcx + 7], r9b
+    "488344242808"             # 01fb  add qword ptr [rsp + 0x28], 8
+    "488344243008"             # 0201  add qword ptr [rsp + 0x30], 8
+    "e986feffff"               # 0207  jmp 0x92
+    "b801000000"               # 020c  mov eax, 1
+    "4883c478"                 # 0211  add rsp, 0x78
+    "c3"                       # 0215  ret
+    "488b4c2430"               # 0216  mov rcx, qword ptr [rsp + 0x30]
+    "4c8b4c2438"               # 021b  mov r9, qword ptr [rsp + 0x38]
+    "e8db030000"               # 0220  call 0x600
+    "ebea"                     # 0225  jmp 0x211
 )
 
 # Count only transferable assemblies in the replacement preview.
@@ -444,6 +453,28 @@ BOARD_PLAN = bytes.fromhex(
     "c3"                       # 0789  ret
 )
 
+# When the PSU goes to the garage, restore the empty case efficiency on
+# the remaining tree. FETCH saves the destination just before its plan.
+EMPTY_EFFICIENCY = bytes.fromhex(
+    "4883ec38"                 # 0790  sub rsp, 0x38
+    "488991d8000000"           # 0794  mov qword ptr [rcx + 0xd8], rdx
+    "4889542420"               # 079b  mov qword ptr [rsp + 0x20], rdx
+    "488b4158"                 # 07a0  mov rax, qword ptr [rcx + 0x58]
+    "488b4960"                 # 07a4  mov rcx, qword ptr [rcx + 0x60]
+    "48894c2428"               # 07a8  mov qword ptr [rsp + 0x28], rcx
+    "483b442428"               # 07ad  cmp rax, qword ptr [rsp + 0x28]
+    "731d"                     # 07b2  jae 0x7d1
+    "488b08"                   # 07b4  mov rcx, qword ptr [rax]
+    "4883c008"                 # 07b7  add rax, 8
+    "4889442430"               # 07bb  mov qword ptr [rsp + 0x30], rax
+    "488b542420"               # 07c0  mov rdx, qword ptr [rsp + 0x20]
+    "e8c6ffffff"               # 07c5  call 0x790
+    "488b442430"               # 07ca  mov rax, qword ptr [rsp + 0x30]
+    "ebdc"                     # 07cf  jmp 0x7ad
+    "4883c438"                 # 07d1  add rsp, 0x38
+    "c3"                       # 07d5  ret
+)
+
 # After acquisition and job removal, compact the owned child vector and
 # plan together. Detach overflow before invoking the game inventory routines.
 # Reset mining only for returned parts and include them in Recent items.
@@ -451,47 +482,67 @@ DETACH = bytes.fromhex(
     "4881ec48040000"           # 0800  sub rsp, 0x448
     "488b4228"                 # 0807  mov rax, qword ptr [rdx + 0x28]
     "83b83002000006"           # 080b  cmp dword ptr [rax + 0x230], 6
-    "0f858f000000"             # 0812  jne 0x8a7
-    "4881c1f8070000"           # 0818  add rcx, 0x7f8
-    "48894c2420"               # 081f  mov qword ptr [rsp + 0x20], rcx
-    "488b4258"                 # 0824  mov rax, qword ptr [rdx + 0x58]
-    "31c9"                     # 0828  xor ecx, ecx
-    "4531c9"                   # 082a  xor r9d, r9d
-    "4531d2"                   # 082d  xor r10d, r10d
-    "4c8d1cc8"                 # 0830  lea r11, [rax + rcx*8]
-    "4c3b5a60"                 # 0834  cmp r11, qword ptr [rdx + 0x60]
-    "7329"                     # 0838  jae 0x863
-    "4d8b1b"                   # 083a  mov r11, qword ptr [r11]
-    "6641837cc804ff"           # 083d  cmp word ptr [r8 + rcx*8 + 4], -1
-    "7411"                     # 0844  je 0x857
-    "4e891cc8"                 # 0846  mov qword ptr [rax + r9*8], r11
-    "4d8b1cc8"                 # 084a  mov r11, qword ptr [r8 + rcx*8]
-    "4f891cc8"                 # 084e  mov qword ptr [r8 + r9*8], r11
-    "41ffc1"                   # 0852  inc r9d
-    "eb08"                     # 0855  jmp 0x85f
-    "4e895cd440"               # 0857  mov qword ptr [rsp + r10*8 + 0x40], r11
-    "41ffc2"                   # 085c  inc r10d
-    "ffc1"                     # 085f  inc ecx
-    "ebcd"                     # 0861  jmp 0x830
-    "4a8d04c8"                 # 0863  lea rax, [rax + r9*8]
-    "48894260"                 # 0867  mov qword ptr [rdx + 0x60], rax
-    "4489542428"               # 086b  mov dword ptr [rsp + 0x28], r10d
-    "31c0"                     # 0870  xor eax, eax
-    "3b442428"                 # 0872  cmp eax, dword ptr [rsp + 0x28]
-    "732f"                     # 0876  jae 0x8a7
-    "89442430"                 # 0878  mov dword ptr [rsp + 0x30], eax
-    "488b4cc440"               # 087c  mov rcx, qword ptr [rsp + rax*8 + 0x40]
-    "e8fa0f1a00"               # 0881  call 0x1a1880
-    "8b442430"                 # 0886  mov eax, dword ptr [rsp + 0x30]
-    "488b54c440"               # 088a  mov rdx, qword ptr [rsp + rax*8 + 0x40]
-    "488b4c2420"               # 088f  mov rcx, qword ptr [rsp + 0x20]
-    "41b801000000"             # 0894  mov r8d, 1
-    "e851140f00"               # 089a  call 0xf1cf0
-    "8b442430"                 # 089f  mov eax, dword ptr [rsp + 0x30]
-    "ffc0"                     # 08a3  inc eax
-    "ebcb"                     # 08a5  jmp 0x872
-    "4881c448040000"           # 08a7  add rsp, 0x448
-    "c3"                       # 08ae  ret
+    "741a"                     # 0812  je 0x82e
+    "83b83002000005"           # 0814  cmp dword ptr [rax + 0x230], 5
+    "0f85e6000000"             # 081b  jne 0x907
+    "83b83402000004"           # 0821  cmp dword ptr [rax + 0x234], 4
+    "0f85d9000000"             # 0828  jne 0x907
+    "4881c1f8070000"           # 082e  add rcx, 0x7f8
+    "48894c2420"               # 0835  mov qword ptr [rsp + 0x20], rcx
+    "488b4258"                 # 083a  mov rax, qword ptr [rdx + 0x58]
+    "31c9"                     # 083e  xor ecx, ecx
+    "4531c9"                   # 0840  xor r9d, r9d
+    "4531d2"                   # 0843  xor r10d, r10d
+    "894c2434"                 # 0846  mov dword ptr [rsp + 0x34], ecx
+    "4c8d1cc8"                 # 084a  lea r11, [rax + rcx*8]
+    "4c3b5a60"                 # 084e  cmp r11, qword ptr [rdx + 0x60]
+    "7354"                     # 0852  jae 0x8a8
+    "4d8b1b"                   # 0854  mov r11, qword ptr [r11]
+    "4d8b5b28"                 # 0857  mov r11, qword ptr [r11 + 0x28]
+    "4183bb300200000b"         # 085b  cmp dword ptr [r11 + 0x230], 0xb
+    "7519"                     # 0863  jne 0x87e
+    "6641837cc804ff"           # 0865  cmp word ptr [r8 + rcx*8 + 4], -1
+    "410f94c3"                 # 086c  sete r11b
+    "44085c2434"               # 0870  or byte ptr [rsp + 0x34], r11b
+    "4180f301"                 # 0875  xor r11b, 1
+    "44085c2435"               # 0879  or byte ptr [rsp + 0x35], r11b
+    "4c8b1cc8"                 # 087e  mov r11, qword ptr [rax + rcx*8]
+    "6641837cc804ff"           # 0882  cmp word ptr [r8 + rcx*8 + 4], -1
+    "7411"                     # 0889  je 0x89c
+    "4e891cc8"                 # 088b  mov qword ptr [rax + r9*8], r11
+    "4d8b1cc8"                 # 088f  mov r11, qword ptr [r8 + rcx*8]
+    "4f891cc8"                 # 0893  mov qword ptr [r8 + r9*8], r11
+    "41ffc1"                   # 0897  inc r9d
+    "eb08"                     # 089a  jmp 0x8a4
+    "4e895cd440"               # 089c  mov qword ptr [rsp + r10*8 + 0x40], r11
+    "41ffc2"                   # 08a1  inc r10d
+    "ffc1"                     # 08a4  inc ecx
+    "eba2"                     # 08a6  jmp 0x84a
+    "4a8d04c8"                 # 08a8  lea rax, [rax + r9*8]
+    "48894260"                 # 08ac  mov qword ptr [rdx + 0x60], rax
+    "4489542428"               # 08b0  mov dword ptr [rsp + 0x28], r10d
+    "66837c243401"             # 08b5  cmp word ptr [rsp + 0x34], 1
+    "7513"                     # 08bb  jne 0x8d0
+    "4889d1"                   # 08bd  mov rcx, rdx
+    "498b50f8"                 # 08c0  mov rdx, qword ptr [r8 - 8]
+    "488b92d8000000"           # 08c4  mov rdx, qword ptr [rdx + 0xd8]
+    "e8c0feffff"               # 08cb  call 0x790
+    "31c0"                     # 08d0  xor eax, eax
+    "3b442428"                 # 08d2  cmp eax, dword ptr [rsp + 0x28]
+    "732f"                     # 08d6  jae 0x907
+    "89442430"                 # 08d8  mov dword ptr [rsp + 0x30], eax
+    "488b4cc440"               # 08dc  mov rcx, qword ptr [rsp + rax*8 + 0x40]
+    "e89a0f1a00"               # 08e1  call 0x1a1880
+    "8b442430"                 # 08e6  mov eax, dword ptr [rsp + 0x30]
+    "488b54c440"               # 08ea  mov rdx, qword ptr [rsp + rax*8 + 0x40]
+    "488b4c2420"               # 08ef  mov rcx, qword ptr [rsp + 0x20]
+    "41b801000000"             # 08f4  mov r8d, 1
+    "e8f1130f00"               # 08fa  call 0xf1cf0
+    "8b442430"                 # 08ff  mov eax, dword ptr [rsp + 0x30]
+    "ffc0"                     # 0903  inc eax
+    "ebcb"                     # 0905  jmp 0x8d2
+    "4881c448040000"           # 0907  add rsp, 0x448
+    "c3"                       # 090e  ret
 )
 
 ROUTINES = (
@@ -504,12 +555,13 @@ ROUTINES = (
     (0x500, ROOT, 0x0),
     (0x540, COUNT, 0x0),
     (0x600, BOARD_PLAN, 0xe8),
+    (0x790, EMPTY_EFFICIENCY, 0x38),
     (0x800, DETACH, 0x448),
 )
 EXTERNAL_REL32 = (
-    0xf0, 0x242, 0x303, 0x322, 0x46a, 0x496, 0x4a3, 0x4c6,
+    0xe6, 0x242, 0x303, 0x322, 0x46a, 0x496, 0x4a3, 0x4c6,
     0x4d3, 0x4e1, 0x50b, 0x525, 0x532, 0x53a, 0x545, 0x6fa,
-    0x882, 0x89b,
+    0x8e2, 0x8fb,
 )
 # Exact 0.1.4 payload for retaining the installed cases-only revision when
 # applying unrelated fixes. See tag v0.1.4 for its annotated listing.
@@ -657,6 +709,64 @@ RESULTS_015 = {
     "garage": ("f06d0d48e920a7f07dbcd89cf997907b5c10f331e45a00ffcc0a51856109d797", 0x440187),
     "ui": ("76c59842e01ac55ed0175f98a35ae9b45f2114479293c85f9622f336ff517752", 0x43e222),
 }
+# 0.1.6 returned excess motherboard parts only. Preserve those rules
+# when the user installs an unrelated feature on an existing 0.1.6 build.
+PLAN_016 = bytes.fromhex(
+    "4883ec784c894424204c89442428488b415848894424304c8b49604c894c24384929c14981f90004"
+    "00000f87e10100004885d20f84d8010000488b4258483b42600f85ca010000488b52284885d20f84"
+    "bd010000488b49288b82300200003b81300200000f85a701000083f8060f84a501000083f8050f85"
+    "9501000083ba34020000040f8588010000488b82a00100004889442440488b92a801000048895424"
+    "48488b442430483b4424380f8459010000488b004885c00f8454010000488b48284885c90f844701"
+    "000048894c245031c089442460488b542440483b5424480f832c0100004889542458488b4c2450e8"
+    "cc7d1600488b54245884c00f84cf000000448b420c448b4a10833a0a751366837a3802740c488b44"
+    "2450448b00448b48044585c00f8ee70000004585c90f8ede0000004181f8ff0000000f87d1000000"
+    "4181f9000200000f87c40000004531db438d040b3b42107f774531d2438d04023b420c7f65488b4c"
+    "2420483b4c2428746f0fb741043b4424607549833a0a755066837a380274490fb7010fb6510601c2"
+    "4139d27d2a438d140239c27e220fb741020fb6510701c24139d37d13438d140b39c27e0b488b5424"
+    "584183c20aeb9d488b5424584883c108eba04183c30aeb804881c288000000ff442460e9fafeffff"
+    "6644891166448959028b442460668941044488410644884907488344242808488344243008e997fe"
+    "ffffb801000000eb0231c04883c478c3488b4c24304c8b4c2438e8d9030000ebea"
+)
+DETACH_016 = bytes.fromhex(
+    "4881ec48040000488b422883b830020000060f858f0000004881c1f807000048894c2420488b4258"
+    "31c94531c94531d24c8d1cc84c3b5a6073294d8b1b6641837cc804ff74114e891cc84d8b1cc84f89"
+    "1cc841ffc1eb084e895cd44041ffc2ffc1ebcd4a8d04c848894260448954242831c03b442428732f"
+    "89442430488b4cc440e8fa0f1a008b442430488b54c440488b4c242041b801000000e851140f008b"
+    "442430ffc0ebcb4881c448040000c3"
+)
+ROUTINES_016 = (
+    (0x0, PLAN_016, 0x78),
+    (0x230, MATCH, 0x448),
+    (0x2a0, FETCH, 0x448),
+    (0x420, PRICE, 0x158),
+    (0x480, EMPTY, 0x0),
+    (0x4b0, STOCK, 0x0),
+    (0x500, ROOT, 0x0),
+    (0x540, COUNT, 0x0),
+    (0x600, BOARD_PLAN, 0xe8),
+    (0x800, DETACH_016, 0x448),
+)
+EXTERNAL_REL32_016 = (
+    0xf0, 0x242, 0x303, 0x322, 0x46a, 0x496, 0x4a3, 0x4c6,
+    0x4d3, 0x4e1, 0x50b, 0x525, 0x532, 0x53a, 0x545, 0x6fa,
+    0x882, 0x89b,
+)
+RESULTS_016 = {
+    "v013": ("6a6e970efe13d5f60bab931098d725fcaa0e71da2333e32d77ad0a96eea2f50f", 0x442166),
+    "garage-power": ("d91c448934201819de9a597c01113a7889b854c9dff466c87fb66d4674b9be37", 0x4340cc),
+    "v4-power": ("0f97dff9d2f316ec15974b2c096d1eed7732c6e4b89879a9713e83b98d886a1d", 0x442afe),
+    "all-v5-power": ("dee4c9fa162a0f7745f29e6e66734fff159d10892b640d4341281e67602804d0", 0x439f00),
+    "garage-v5-power": ("e0f4eded1005d061ce921357bf3c8be33389f1f9099547e3f3a4c109c83c5c18", 0x43be65),
+    "power": ("bfad698ca87c84af95846cb5a18faff5fa6073b03241f75a2c8f8ff318461768", 0x43f850),
+    "text-power": ("f394ed8d769c2b90f080706032587ce183676b70c534ee7eb068c38779732992", 0x43d8eb),
+    "original": ("30412499763eb2ce0a058466d7bc4e29c6ef37ebdd1823fa1d5d8abde6e4c9fd", 0x4370cc),
+    "text": ("c2f17fe8fdd84bb8528310ba87cb1a91e932f3b714967519071f7cdb801ffa28", 0x43eb4b),
+    "v4": ("623de1eea64d29bee7c38d418f4a66dc33454b991d8b2332f36e817635cb1120", 0x437207),
+    "garage-v5": ("5fb07fc16b79f305c7a575dbc16fa3ab249ff3f1591d80ed213bd0e6f4de9e44", 0x44068d),
+    "all-v5": ("7ff95de0575fa42eda9480bf6714b881b3c630fcca6678273b18520b50c705cc", 0x43e728),
+    "garage": ("4a2dc4eb92fa504f2341ea4317c710fec57231020ba2c16f3aa582c1b8af333c", 0x438b54),
+    "ui": ("ef83888a7db98496711d96351da880f0bee3f6901698384136defcb98e893aa8", 0x436bef),
+}
 
 def _u32(data, offset):
     return struct.unpack_from("<I", data, offset)[0]
@@ -671,7 +781,7 @@ def _redirect(buf, rva, calls=CALLS):
             struct.pack_into("<Bi", buf, site - 0xc00, 0xe8, dest - site - 5)
 
 
-def add(data, checksum, *, revision=16):
+def add(data, checksum, *, revision=17):
     """Append an RX section after the existing features and extend x64 unwind data."""
     buf = bytearray(data)
     count = struct.unpack_from("<H", buf, 0x13e)[0]
@@ -682,7 +792,8 @@ def add(data, checksum, *, revision=16):
     routines, relocations, calls, unwind, size = {
         14: (OLD_ROUTINES, OLD_EXTERNAL_REL32, OLD_CALLS, 0x540, 0x600),
         15: (ROUTINES_015, EXTERNAL_REL32_015, CALLS, 0x560, 0x600),
-        16: (ROUTINES, EXTERNAL_REL32, CALLS, 0x560, 0x900),
+        16: (ROUTINES_016, EXTERNAL_REL32_016, CALLS, 0x560, 0x900),
+        17: (ROUTINES, EXTERNAL_REL32, CALLS, 0x560, 0x940),
     }[revision]
     code = bytearray(size)
     # .pdata has insufficient padding. Keep all entries sorted in a new
@@ -733,18 +844,18 @@ def strip(data):
 
 
 RESULTS = {
-    "v013": ("6a6e970efe13d5f60bab931098d725fcaa0e71da2333e32d77ad0a96eea2f50f", 0x442166),
-    "garage-power": ("d91c448934201819de9a597c01113a7889b854c9dff466c87fb66d4674b9be37", 0x4340cc),
-    "v4-power": ("0f97dff9d2f316ec15974b2c096d1eed7732c6e4b89879a9713e83b98d886a1d", 0x442afe),
-    "all-v5-power": ("dee4c9fa162a0f7745f29e6e66734fff159d10892b640d4341281e67602804d0", 0x439f00),
-    "garage-v5-power": ("e0f4eded1005d061ce921357bf3c8be33389f1f9099547e3f3a4c109c83c5c18", 0x43be65),
-    "power": ("bfad698ca87c84af95846cb5a18faff5fa6073b03241f75a2c8f8ff318461768", 0x43f850),
-    "text-power": ("f394ed8d769c2b90f080706032587ce183676b70c534ee7eb068c38779732992", 0x43d8eb),
-    "original": ("30412499763eb2ce0a058466d7bc4e29c6ef37ebdd1823fa1d5d8abde6e4c9fd", 0x4370cc),
-    "text": ("c2f17fe8fdd84bb8528310ba87cb1a91e932f3b714967519071f7cdb801ffa28", 0x43eb4b),
-    "v4": ("623de1eea64d29bee7c38d418f4a66dc33454b991d8b2332f36e817635cb1120", 0x437207),
-    "garage-v5": ("5fb07fc16b79f305c7a575dbc16fa3ab249ff3f1591d80ed213bd0e6f4de9e44", 0x44068d),
-    "all-v5": ("7ff95de0575fa42eda9480bf6714b881b3c630fcca6678273b18520b50c705cc", 0x43e728),
-    "garage": ("4a2dc4eb92fa504f2341ea4317c710fec57231020ba2c16f3aa582c1b8af333c", 0x438b54),
-    "ui": ("ef83888a7db98496711d96351da880f0bee3f6901698384136defcb98e893aa8", 0x436bef),
+    "v013": ("008d1bfa2fcb24d9f7e8045cad7671ec1c9df897c1221ce75e00595b53c71862", 0x434b78),
+    "garage-power": ("98fbf3d4a1250db7c0ce077215957b84731ade266f49c30d1f48698ef32246e0", 0x436add),
+    "v4-power": ("ccc299a9ec28167cfce6f33a5005a9dd0193bee5e845f913ae8170c1339728ea", 0x435510),
+    "all-v5-power": ("d5bf06f45897b49b48f18d3bcb5fb1830d6300e9e34551691eec3adea6047f12", 0x43c911),
+    "garage-v5-power": ("43b98afc77c9b0fe2619a089993275c951b73b1fe8ae0aae8e51108a4b65f44b", 0x43e876),
+    "power": ("cf2bfacc0c884361f0b7ac5dda5c12f80c1938d90c46830503455b6879dd15b4", 0x443230),
+    "text-power": ("764001d2dff1668dc200e7d2eb7c95e533ebc4545aa9f69d0db093c1c4557699", 0x4412cb),
+    "original": ("848c3982c6c5f6cb05566b73631f65db48b287964f1f433fe28ebf239c276afe", 0x437aac),
+    "text": ("87129eb7ce86329cf764874bffe4c1fdb68c05be1b14aad5af6c6d52aae826f3", 0x44252b),
+    "v4": ("04d3200b6924ccfc781aad3e3d3c2f02c812c1aa561d3b7d27419a51bba0920c", 0x439c18),
+    "garage-v5": ("0df495cca5a9222e43c058819170df106b226bddce746a9275d87aa9b9b1959f", 0x44309e),
+    "all-v5": ("f347bc2ae7d127f3a50299d784a5f68256b8208c3f8900d3889b735ff9c7c2ac", 0x441139),
+    "garage": ("1dcc04299e266477fe03acc8e72312420ac93f66ccee1d059548657bc5251f86", 0x43b565),
+    "ui": ("3c98ba170fb7d9cd5a164bd01254883c98caa9ffd63abb32612e668e5dbddc93", 0x439600),
 }
