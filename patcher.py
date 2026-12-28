@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -27,10 +27,14 @@ def tr(en, ru):
 language = "en"
 
 
-MENU = {"1": game.TEXT, "2": game.GARAGE, "3": game.ALL, "5": game.POWER}
+MENU = {"1": game.TEXT, "2": game.GARAGE, "3": game.ALL, "5": game.POWER, "6": game.CASES}
 
 
 def label(state):
+    if state == game.CASES:
+        return tr("keep parts in bulk case swaps", "перенос деталей при массовой замене корпусов")
+    if state in game.WITHOUT_CASES:
+        return label(game.WITHOUT_CASES[state]) + " + " + label(game.CASES)
     if state == game.POWER:
         return tr("FPGA and ASIC power buttons", "кнопки включения FPGA и ASIC")
     if state in game.WITHOUT_POWER:
@@ -58,7 +62,7 @@ def read_known(path, optional=False):
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise PatchError(tr("Expected a regular file without links",
                             "Нужен обычный файл без ссылок") + f" — {path}")
-    if info.st_size > game.ORIGINAL_SIZE + 3072:
+    if info.st_size > game.ORIGINAL_SIZE + 3072 + 0x12000:
         raise PatchError(tr("Unsupported file size", "Неподдерживаемый размер файла") + f" — {path}")
     data = path.read_bytes()
     if game.identify(data) is None:
@@ -147,7 +151,7 @@ def apply(source, request, *, output=None):
               dest, f"({label(existing)})")
         return
     # Older garage code can come from either file. Use it as the seed when
-    # the user is only adding power or text and wants to retain that version.
+    # the user is only adding power, cases or text and wants to retain that version.
     seed = original
     base = game.base_state(wanted)
     if base in (game.LEGACY, game.OLD_GARAGE, game.OLD_ALL):

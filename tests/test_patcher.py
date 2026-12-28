@@ -179,6 +179,20 @@ class FileTests(unittest.TestCase):
         self.cli(self.source, "--restore")
         self.assertEqual(self.source.read_bytes(), self.samples["garage-v5"])
 
+    def test_cases_upgrade_preserves_existing_features_and_backup(self):
+        self.backup.write_bytes(self.samples["original"])
+        for previous, expected in game.WITH_CASES.items():
+            self.source.write_bytes(self.samples[previous])
+            with patch("builtins.input", return_value="6"):
+                self.cli(self.source)
+            self.assertEqual(self.source.read_bytes(), self.samples[expected])
+            with patch.object(patcher, "publish") as write:
+                self.cli(self.source, "--patch", "cases")
+                write.assert_not_called()
+            self.cli(self.source, "--patch", "all")
+            self.assertEqual(self.source.read_bytes(), self.samples["all"])
+            self.assertEqual(self.backup.read_bytes(), self.samples["original"])
+
     def test_power_upgrade_preserves_existing_features_and_backup(self):
         self.backup.write_bytes(self.samples["original"])
         for previous, expected in game.WITH_POWER.items():
@@ -253,20 +267,30 @@ class BuildTests(unittest.TestCase):
         for first, second in (("text", "garage"), ("garage", "text")):
             pair = game.build(images[first], second)
             self.assertEqual(game.identify(pair), "ui")
-            self.assertEqual(game.build(pair, "power"), images["all"])
+            previous = game.build(pair, "power")
+            self.assertEqual(game.identify(previous), "v013")
+            self.assertEqual(game.build(previous, "cases"), images["all"])
             partial = game.build(images["power"], first)
             self.assertEqual(partial, game.build(images[first], "power"))
-            self.assertEqual(game.build(partial, second), images["all"])
+            self.assertEqual(game.build(partial, second), previous)
+            self.assertEqual(game.build(game.build(images["cases"], first), second),
+                             game.build(pair, "cases"))
         # Original .text must equal the other feature's output at every
         # changed site. Both together must contain the union of those edits.
         code = slice(0x400, 0x400 + 0x33C21C)
         def changes(image):
             return {i: b for i, (a, b) in enumerate(zip(data[code], image[code])) if a != b}
-        text, garage, both, power = (changes(images[name]) for name in game.MODES)
+        text, garage, both, power, cases = (changes(images[name]) for name in game.MODES)
         self.assertTrue(text and garage)
         self.assertTrue(text.keys().isdisjoint(garage))
         self.assertTrue(power and power.keys().isdisjoint(text | garage))
-        self.assertEqual(text | garage | power, both)
+        self.assertTrue(cases and cases.keys().isdisjoint(text | garage | power))
+        # Calls to the appended cases section depend on the preceding sections.
+        self.assertEqual({i: both[i] for i in text | garage | power}, text | garage | power)
+        import cases531
+        sites = {i for site in cases531.CALLS for i in range(site - 0x1000, site - 0x1000 + 5)}
+        self.assertLessEqual(both.keys() - (text | garage | power).keys(), sites)
+        self.assertEqual(cases531.strip(images["all"]), previous)
         self.assertEqual(source.read_bytes(), data)
 
 

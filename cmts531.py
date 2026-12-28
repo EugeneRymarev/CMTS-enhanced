@@ -1,10 +1,12 @@
-"""Build-specific UI edits for Crypto Miner Tycoon Simulator 5.3.1 (Windows x64).
+"""Build-specific edits for Crypto Miner Tycoon Simulator 5.3.1 (Windows x64).
 
 The input and the expected output are both pinned. Offsets in the code listings
-are RVAs. Only new UI routines, constants and instructions are included here.
+are RVAs. Only new routines, constants and instructions are included here.
 """
 import hashlib
 import struct
+
+import cases531
 
 ORIGINAL = "original"
 TEXT = "text"
@@ -12,13 +14,15 @@ GARAGE = "garage"
 UI = "ui"
 ALL = "all"
 POWER = "power"
+CASES = "cases"
+PREVIOUS = "v013"
 LEGACY = "v4"
 OLD_GARAGE = "garage-v5"
 OLD_ALL = "all-v5"
-MODES = (TEXT, GARAGE, ALL, POWER)
+MODES = (TEXT, GARAGE, ALL, POWER, CASES)
 # Preserve each recognized UI revision when adding just the power controls.
 WITH_POWER = {
-    ORIGINAL: POWER, TEXT: "text-power", GARAGE: "garage-power", UI: ALL,
+    ORIGINAL: POWER, TEXT: "text-power", GARAGE: "garage-power", UI: PREVIOUS,
     LEGACY: "v4-power", OLD_GARAGE: "garage-v5-power", OLD_ALL: "all-v5-power",
 }
 WITHOUT_POWER = {v: k for k, v in WITH_POWER.items()}
@@ -39,6 +43,14 @@ SHA256 = {
     WITH_POWER[GARAGE]: "76a3fa400ac844eb04dd05daf8fd34093a006f4d8938ee2789c604bc87b54b4d",
     WITH_POWER[UI]: "57d83e1f230e7405e24fcfbaf08ff24537839878f63c4d4ae2905e6588535a39",
 }
+# The cases section can be added to any earlier image, including legacy garage builds.
+WITH_CASES = {
+    key: ALL if key == PREVIOUS else CASES if key == ORIGINAL else key + "-cases"
+    for key in SHA256
+}
+WITHOUT_CASES = {v: k for k, v in WITH_CASES.items()}
+SHA256.update({WITH_CASES[k]: result[0] for k, result in cases531.RESULTS.items()})
+
 # PE checksum of each deterministic result. A changed byte fails SHA-256 verification.
 CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, UI: 0x42876F}
 POWER_CHECKSUM = {
@@ -65,13 +77,16 @@ def identify(data):
 
 
 def base_state(state):
+    state = WITHOUT_CASES.get(state, state)
     return WITHOUT_POWER.get(state, state)
 
 
 def combine(*states):
     """Union of enabled features, retaining an older garage until upgraded."""
     base = _combine_ui(*(base_state(s) for s in states))
-    return WITH_POWER[base] if any(s in WITHOUT_POWER for s in states) else base
+    if any(WITHOUT_CASES.get(s, s) in WITHOUT_POWER for s in states):
+        base = WITH_POWER[base]
+    return WITH_CASES[base] if any(s in WITHOUT_CASES for s in states) else base
 
 
 def _combine_ui(*states):
@@ -130,6 +145,13 @@ def build_target(data, target):
         raise ValueError("Unsupported feature combination")
     if current == target:
         return data
+    if current in WITHOUT_CASES:
+        data = cases531.strip(data)
+        current = WITHOUT_CASES[current]
+        if identify(data) != current:
+            raise ValueError("Base verification failed")
+    requested = target
+    target = WITHOUT_CASES.get(target, target)
     ui = base_state(target)
     if ui == base_state(current):
         buf = bytearray(data)
@@ -145,6 +167,10 @@ def build_target(data, target):
         _add_power(buf, target)
     if identify(buf) != target:
         raise ValueError("Output verification failed")
+    if requested in WITHOUT_CASES:
+        buf = cases531.add(buf, cases531.RESULTS[target][1])
+        if identify(buf) != requested:
+            raise ValueError("Case transfer verification failed")
     return bytes(buf)
 
 
