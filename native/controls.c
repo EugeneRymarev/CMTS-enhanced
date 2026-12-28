@@ -6,6 +6,7 @@ typedef struct { char buf[16]; U len, cap; } String;
 typedef struct {
     B initialized, flags, pending, held, ru;
     Rect rows[3];
+    B keys[6];
 } Options;
 
 extern B __ImageBase;
@@ -33,6 +34,65 @@ static int russian(String *s) {
     return c==0xd0 || c==0xd1;
 }
 
+enum { KEY_PAGE=3, MOD_PAGE=0x434d, CAPTURE=0x28, ACTIONS=6 };
+static const B defaults[ACTIONS]={20,21,26,4,22,7};
+
+// Use physical SDL scancodes so switching the OS language preserves the keys.
+static const char *keyName(int sc,char *s) {
+    s[1]=0;
+    if (sc>=4 && sc<=29) { s[0]='A'+sc-4; return s; }
+    if (sc>=30 && sc<=39) { s[0]="1234567890"[sc-30]; return s; }
+    if (sc>=45 && sc<=56 && sc!=50) { s[0]="-=[]\\#;'\x60,./"[sc-45]; return s; }
+    if (sc>=58 && sc<=69 && sc!=59) { // F2 is reserved by the game.
+        s[0]='F';
+        int i=1;
+        if (sc>=67) s[i++]='1';
+        s[i++]='0'+(sc-57)%10;
+        s[i]=0;
+        return s;
+    }
+    if (sc>=84 && sc<=99 && sc!=88) {
+        s[0]='K'; s[1]='P'; s[2]="/*-+ 1234567890."[sc-84]; s[3]=0;
+        return s;
+    }
+    switch (sc) {
+    case 42: return "Bksp";
+    case 43: return "Tab";
+    case 44: return "Space";
+    case 73: return "Ins";
+    case 74: return "Home";
+    case 75: return "PgUp";
+    case 76: return "Del";
+    case 77: return "End";
+    case 78: return "PgDn";
+    case 79: return "Right";
+    case 80: return "Left";
+    case 81: return "Down";
+    case 82: return "Up";
+    default: return 0;
+    }
+}
+
+static int validKeys(B *keys) {
+    char tmp[4];
+    for (int i=0;i<ACTIONS;i++) {
+        if (!keyName(keys[i],tmp)) return 0;
+        for (int j=0;j<i;j++) if (keys[i]==keys[j]) return 0;
+    }
+    return 1;
+}
+static int binding(Options *o,int i) {
+    return o->keys[i]?o->keys[i]:defaults[i];
+}
+static int actionFor(Options *o,int sc) {
+    for (int i=0;i<ACTIONS;i++)
+        if (binding(o,i)==sc) return i;
+    return -1;
+}
+static int modeFor(int action) {
+    return action<0?0:action==0?PICK:action==1?ROTATE:PAN;
+}
+
 // Keep preferences outside the save files. SDL2 supplies a per-user path.
 static void preferences(Options *o, int save) {
     char path[768];
@@ -46,10 +106,16 @@ static void preferences(Options *o, int save) {
     for (int j=0; j<(int)sizeof(file); ++j) path[i+j]=file[j];
     P stream=SDL(P,0x33e4b8,char*,const char*)(path,save?"wb":"rb");
     if (!stream) return;
-    unsigned value=0x434d5400 | o->flags;
-    U n=(*(U (**)(P,void*,U,U))(stream+(save?24:16)))(stream,&value,4,1);
+    // First four bytes are the original 0.1.8/9 preference word.
+    B record[10]={o->flags,0x54,0x4d,0x43};
+    for (int i=0;i<ACTIONS;i++) record[4+i]=(B)binding(o,i);
+    U n=(*(U (**)(P,void*,U,U))(stream+(save?24:16)))(stream,record,1,sizeof(record));
     SDL(int,0x33e508,P)(stream);
-    if (!save && n==1 && (value & ~7u)==0x434d5400) o->flags=value&7;
+    if (!save && n>=4 && (AT(unsigned,record,0)&~7u)==0x434d5400) {
+        o->flags=record[0];
+        if (n==sizeof(record) && validKeys(record+4))
+            for (int i=0;i<ACTIONS;i++) o->keys[i]=record[4+i];
+    }
 }
 static Options *options(void) {
     Options *o=OPT;
@@ -59,6 +125,104 @@ static Options *options(void) {
     }
     return o;
 }
+// Menu::addMenu consumes both String arguments. Keep the original Back
+// arguments for the original page, and give our page its own copy.
+#define ADD_MENU FN(P,0x25d460,P,int,int,String*,String*,P)
+static const char *actionName(int ru,int i) {
+    switch (i) {
+    case 0: return ru?"Пипетка (взять или купить)":"Pick or buy";
+    case 1: return ru?"Повернуть предмет":"Rotate item";
+    case 2: return ru?"Камера вверх":"Pan up";
+    case 3: return ru?"Камера влево":"Pan left";
+    case 4: return ru?"Камера вниз":"Pan down";
+    default: return ru?"Камера вправо":"Pan right";
+    }
+}
+API P keyboardMenu(P m,int page,int target,String *back,String *empty,P extra) {
+    Options *o=options();
+    const B *label=(const B*)chars(back);
+    int ru=0;
+    for (U j=0;j<back->len;j++)
+        if (label[j]==0xd0 || label[j]==0xd1) ru=1;
+    String title={{0},0,15}, value={{0},0,15};
+    assign(&title,"CMTS-enhanced >");
+    ADD_MENU(m,page,MOD_PAGE,&title,&value,0);
+    for (int i=0;i<ACTIONS;i++) {
+        char tmp[4];
+        assign(&title,actionName(ru,i));
+        assign(&value,keyName(binding(o,i),tmp));
+        ADD_MENU(m,MOD_PAGE,CAPTURE,&title,&value,0);
+    }
+    assign(&title,chars(back));
+    P link=ADD_MENU(m,MOD_PAGE,page,&title,&value,0);
+    link[0x318]=1;
+    return ADD_MENU(m,page,target,back,empty,extra);
+}
+
+// Menu drawing and mouse hit testing need exactly the same top coordinate.
+API int keyboardTop(P m) {
+    int top=FN(int,0x267620,P)(m);
+    int page=INT(m,0x2cc);
+    if (page!=KEY_PAGE && page!=MOD_PAGE) return top;
+    P rows=FN(P,0xf11e0,P,P)(m+0x2d8,m+0x2cc);
+    int count=(int)((PTR(rows,8)-PTR(rows,0))/8);
+    int limit=INT(PTR(m,0x50),0x34)-count*FN(int,0x266d50,P)(m)-12;
+    if (limit<top) top=limit;
+    return top<0?0:top;
+}
+
+static void displayKey(P row,int sc) {
+    char tmp[4];
+    String name={{0},0,15};
+    assign(&name,keyName(sc,tmp));
+    FN(void,0x295d00,P,String*)(row+0x1b8,&name);
+    FN(void,0x6b20,String*)(&name);
+}
+
+// The native selection routine has set the capture flag and drawn "press a
+// key". Return null after handling our page so vanilla bindings stay intact.
+API P captureKey(P m,P event) {
+    P row=FN(P,0x265890,P)(m);
+    if (INT(m,0x2cc)!=MOD_PAGE) return row;
+    int i=INT(m,0x2d0), sc=INT(event,16);
+    if (!row || i<0 || i>=ACTIONS) { m[0x260]=0; return 0; }
+    if (event[13]) return 0;
+    Options *o=options();
+    int previous=binding(o,i);
+    char tmp[4];
+    if (sc!=41 && INT(event,20)!=27 && keyName(sc,tmp) && sc!=previous) {
+        int other=actionFor(o,sc);
+        if (other>=0) {
+            P rows=FN(P,0xf11e0,P,P)(m+0x2d8,m+0x2cc);
+            o->keys[other]=(B)previous;
+            displayKey(PTR(PTR(rows,0),8*other),previous);
+        }
+        o->keys[i]=(B)sc;
+        o->held=o->pending=0;
+        preferences(o,1);
+    }
+    displayKey(row,binding(o,i));
+    m[0x260]=0;
+    return 0;
+}
+
+static void pauseText(Options *o,int i,String *s) {
+    char label[96], tmp[4];
+    int p=0;
+    for (int a=i;a<(i==2?ACTIONS:i+1);a++) {
+        const char *key=keyName(binding(o,a),tmp);
+        if (i==2 && key[1]) { p=0; break; }
+        while (*key) label[p++]=*key++;
+    }
+    if (p) { label[p++]=' '; label[p++]=' '; }
+    const char *text=i==0 ? (o->ru?"Взять или купить":"Pick or buy") :
+                     i==1 ? (o->ru?"Повернуть":"Rotate") :
+                            (o->ru?"Двигать карту":"Pan map");
+    while (*text) label[p++]=*text++;
+    label[p]=0;
+    assign(s,label);
+}
+
 API P pauseLabel(P cache, String *label, int width) {
     OPT->ru=russian(label);
     return FN(P,0x294bf0,P,String*,int)(cache,label,width);
@@ -74,10 +238,7 @@ API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label
     P cache=FN(P,0x2984c0,P,String*,B)(assets,&font,1);
     for (int i=0;i<3;i++) {
         String s={{0},0,15};
-        const char *text=i==0 ? (o->ru?"Q  Взять или купить":"Q  Pick or buy") :
-                         i==1 ? (o->ru?"R  Повернуть":"R  Rotate") :
-                                (o->ru?"WASD  Двигать карту":"WASD  Pan map");
-        assign(&s,text);
+        pauseText(o,i,&s);
         P t=FN(P,0x294bf0,P,String*,int)(cache,&s,0);
         B highlighted=0;
         Rect temp;
@@ -106,26 +267,21 @@ API B settingsClick(P w,P pos,int action) {
     return FN(B,0x3c0d0,P,P,int)(w,pos,action);
 }
 
-// SDL scancodes keep the same physical keys on non-Latin layouts.
-static int moveBit(int sc) {
-    return sc==26?1:sc==4?2:sc==22?4:sc==7?8:0;
-}
-
 // Game::onKeyDown calls World::onKeyDown before key2input. Reserve the
 // physical keys at both stages, including repeat events. Leave bindings intact.
 API void worldKeyDown(P w,int sym,P event) {
-    int sc=INT(event,16);
-    int reserved=moveBit(sc)?PAN:sc==21?ROTATE:0;
-    if (!reserved || !(options()->flags & reserved))
+    Options *o=options();
+    int mode=modeFor(actionFor(o,INT(event,16)));
+    if (!(mode & o->flags))
         FN(void,0xc44b0,P,int)(w,sym);
 }
 
 static int key(P game,int sym,P event,int down) {
     P w=game+0x30;
     Options *o=options();
-    int sc=INT(event,16);
-    int move=moveBit(sc);
-    int mode=move?PAN:sc==20?PICK:sc==21?ROTATE:0;
+    int action=actionFor(o,INT(event,16));
+    int mode=modeFor(action);
+    int move=mode==PAN?1<<(action-2):0;
     if (!down) o->held &= ~move;
     if (!(mode & o->flags) || w[0x10b8])
         return FN(int,0x28dc10,P,int)(game,sym);

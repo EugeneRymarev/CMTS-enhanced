@@ -7,6 +7,10 @@ import zlib
 import pefile
 
 SITES = {
+    0x26bd15: (0x25d460, 'keyboardMenu'),
+    0x26e6e9: (0x265890, 'captureKey'),
+    0x25e096: (0x267620, 'keyboardTop'),
+    0x25f027: (0x267620, 'keyboardTop'),
     0x28e31f: (0xc44b0, 'worldKeyDown'),
     0x28e32a: (0x28dc10, 'keyDown'),
     0x28e40e: (0x28dc10, 'keyUp'),
@@ -39,6 +43,10 @@ def pack(path):
         at = len(code)
         code.extend(struct.pack('<BBBBi', 0x49, 0x89, source, 0xe9, exports[name] - at - 8))
         exports[name] = at
+    # Menu::onKeyDown keeps SDL_Event in r14. Supply it as argument two.
+    at = len(code)
+    code.extend(struct.pack('<BBBBi', 0x4c, 0x89, 0xf2, 0xe9, exports['captureKey'] - at - 8))
+    exports['captureKey'] = at
     code.extend(bytes(-len(code) % 4))
     marker = struct.pack('<I', 0x1234abcd)
     assert code.count(marker) == 1

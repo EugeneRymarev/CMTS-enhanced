@@ -197,19 +197,145 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(self.run_hook(0x2ad14, menu, 0), 0)
         self.assertEqual(moved, [(self.dst, 0x783000), (self.dst, 0x781000)])
 
-    def test_options_render_toggle_save_and_load(self):
-        stream, saved, settings = 0x790000, 0x790100, self.w+0x45f8
-        self.put(settings+0xd8, 'I', 1)
-        self.put(settings+0x10, 'Q', 0x760000)
-        self.put(self.opt, 'BB', 0, 0)
+    def mock_preferences(self, initial=b''):
+        stream = 0x790000
+        self.saved = initial
         self.cpu.mem_write(0x791000, b'C:\\mock\\\0')
         for iat, result in [(0x33e4e8, 0x791000), (0x33e518, 0),
                             (0x33e4b8, stream), (0x33e508, 0)]:
             self.put(iat, 'Q', iat+0x10000)
             self.stub(iat+0x10000, lambda result=result: result)
         self.put(stream+16, 'QQ', 0x792000, 0x792010)
-        self.stub(0x792000, lambda: self.put(self.r('RDX'), 'I', self.get(saved, 'I')) or 1)
-        self.stub(0x792010, lambda: self.put(saved, 'I', self.get(self.r('RDX'), 'I')) or 1)
+
+        def read():
+            self.assertEqual(self.r('R8'), 1)
+            data = self.saved[:self.r('R9')]
+            if data:
+                self.cpu.mem_write(self.r('RDX'), data)
+            return len(data)
+
+        def write():
+            self.assertEqual(self.r('R8'), 1)
+            self.saved = bytes(self.cpu.mem_read(self.r('RDX'), self.r('R9')))
+            return len(self.saved)
+
+        self.stub(0x792000, read)
+        self.stub(0x792010, write)
+
+    def setup_keyboard(self):
+        self.menu, self.vec = 0x7a0000, 0x7b0000
+        self.labels = {}
+        self.put(self.menu+0x2cc, 'I', 0x434d)
+        self.put(self.vec, 'QQ', self.vec+64, self.vec+112)
+        for i in range(6):
+            self.put(self.vec+64+8*i, 'Q', 0x7c0000+i*0x400)
+
+        def update():
+            i = (self.r('RCX')-0x1b8-0x7c0000)//0x400
+            self.labels[i] = self.read_string(self.r('RDX'))
+
+        self.stub(0x265890, lambda: 0x7c0000+self.get(self.menu+0x2d0, 'I')*0x400)
+        self.stub(0xf11e0, lambda: self.vec)
+        self.stub(0x295d00, update)
+        self.stub(0x6b20, lambda: 0)
+
+    def read_string(self, addr):
+        p = self.get(addr) if self.get(addr+24) >= 16 else addr
+        return bytes(self.cpu.mem_read(p, self.get(addr+16))).decode('utf-8')
+
+    def capture(self, i, scan, repeat=0):
+        self.put(self.menu+0x2d0, 'I', i)
+        self.put(self.menu+0x260, 'B', 1)
+        self.put(self.ev+13, 'BxxII', repeat, scan, 27 if scan == 41 else 999)
+        self.r('R14', self.ev)
+        self.assertEqual(self.run_hook(0x26e6e9, self.menu), 0)
+        self.assertEqual(self.get(self.menu+0x260, 'B'), repeat)
+
+    def test_rebind_six_keys_restart_and_release_original_shortcuts(self):
+        self.setup_keyboard()
+        self.mock_preferences(struct.pack('<I', 0x434d5407))
+        self.put(self.opt, 'I', 0)
+        self.assertEqual(self.key(20), 0)
+        self.assertEqual(self.get(self.opt+1, 'B'), 7)
+        scans = (8, 9, 82, 80, 81, 79)
+        for i, scan in enumerate(scans):
+            self.capture(i, scan)
+        self.assertEqual(list(self.labels.values()), ['E', 'F', 'Up', 'Left', 'Down', 'Right'])
+        self.assertEqual(self.saved, struct.pack('<I6B', 0x434d5407, *scans))
+        self.cpu.mem_write(self.opt, bytes(80))
+        native = []
+        self.stub(0xc44b0, lambda: native.append(self.r('EDX')))
+        for sc in (20, 21, 26, 4, 22, 7, *scans):
+            self.r('RBP', self.ev)
+            self.put(self.ev+16, 'I', sc)
+            self.run_hook(0x28e31f, self.w, sc)
+            self.assertEqual(self.key(sc), 0 if sc in scans else 42)
+            self.key(sc, up=True)
+        self.assertEqual(native, [20, 21, 26, 4, 22, 7])
+        self.assertEqual(self.get(self.opt+2, 'B'), 3)
+        for i, sc in enumerate(scans[2:]):
+            self.key(sc)
+            self.assertEqual(self.get(self.opt+3, 'B'), 1 << i)
+            self.key(sc, up=True)
+            self.assertEqual(self.get(self.opt+3, 'B'), 0)
+
+    def test_capture_swap_cancel_repeat_and_vanilla_page(self):
+        self.setup_keyboard()
+        self.mock_preferences()
+        self.capture(1, 20)
+        self.assertEqual(self.labels, {0: 'R', 1: 'Q'})
+        saved = self.saved
+        self.capture(1, 41)
+        self.capture(1, 59)
+        self.capture(1, 8, repeat=1)
+        self.assertEqual(self.saved, saved)
+        self.assertEqual(self.labels[1], 'Q')
+        self.put(self.menu+0x2cc, 'I', 3)
+        self.assertEqual(self.run_hook(0x26e6e9, self.menu), 0x7c0400)
+
+    def test_invalid_and_truncated_keys_fall_back_to_defaults(self):
+        self.setup_keyboard()
+        self.mock_preferences()
+        for data in (b'', bytes(6), bytes([4]*6), bytes([20, 21, 26, 4, 22, 255])):
+            self.saved = struct.pack('<I', 0x434d5404)+data
+            self.cpu.mem_write(self.opt, bytes(80))
+            self.key(26)
+            self.assertEqual(self.get(self.opt+3, 'B'), 1)
+            self.assertEqual(self.get(self.opt+1, 'B'), 4)
+
+    def test_keyboard_menu_creation_and_mouse_alignment(self):
+        self.setup_keyboard()
+        self.mock_preferences()
+        items = []
+
+        def add():
+            title = self.read_string(self.r('R9'))
+            value = self.read_string(self.get(self.r('RSP')+40))
+            items.append((self.r('EDX'), self.r('R8D'), title, value))
+            return 0x7d0000+len(items)*0x400
+
+        self.stub(0x25d460, add)
+        self.stub(0x267620, lambda: 360)
+        self.stub(0x266d50, lambda: 40)
+        self.put(self.menu+0x50, 'Q', 0x7e0000)
+        self.put(0x7e0034, 'I', 460)
+        self.put(0x7f0000, '16sQQ', '< назад'.encode(), 12, 15)
+        self.put(0x7f0020, '16sQQ', b'', 0, 15)
+        self.run_hook(0x26bd15, self.menu, 3, 2, 0x7f0000, 0x7f0020, 0)
+        self.assertEqual(items[0][:3], (3, 0x434d, 'CMTS-enhanced >'))
+        self.assertEqual([i[3] for i in items[1:7]], list('QRWASD'))
+        self.assertIn('Пипетка', items[1][2])
+        self.assertEqual(items[-2][:2], (0x434d, 3))
+        self.assertEqual(items[-1][:2], (3, 2))
+        self.assertEqual(self.run_hook(0x25f027, self.menu), self.run_hook(0x25e096, self.menu))
+        self.assertLessEqual(self.run_hook(0x25f027, self.menu)+6*40, 460)
+
+    def test_options_render_toggle_save_and_load(self):
+        settings = self.w+0x45f8
+        self.put(settings+0xd8, 'I', 1)
+        self.put(settings+0x10, 'Q', 0x760000)
+        self.put(self.opt, 'BB', 0, 0)
+        self.mock_preferences()
         self.stub(0x29c9b0, lambda: 0)
         self.stub(0x2984c0, lambda: 123)
         self.stub(0x294bf0, lambda: 234)
@@ -231,7 +357,7 @@ class ControlsTests(unittest.TestCase):
         for y, mask in [(103, 1), (128, 3), (150, 7), (107, 6)]:
             self.put(self.ev, 'ii', 21, y)
             self.run_hook(0x25434, self.w, self.ev, 1)
-            self.assertEqual(self.get(saved, 'I'), 0x434d5400 | mask)
+            self.assertEqual(int.from_bytes(self.saved[:4], 'little'), 0x434d5400 | mask)
         # Toggle each option on the existing screen without reloading settings.
         native = []
         self.stub(0xc44b0, lambda: native.append(self.r('EDX')))

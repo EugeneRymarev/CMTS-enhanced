@@ -100,9 +100,10 @@ class FileTests(unittest.TestCase):
             self.assertIn("материнских" if lang == "ru" else "motherboard", lines[4])
             self.assertFalse(self.backup.exists())
 
-    def test_upgrade_controls_from_018(self):
+    def test_upgrade_controls_from_018_and_019(self):
         self.backup.write_bytes(self.samples["original"])
-        for base, old in game.OLD_TOOLS.items():
+        for old in (*game.OLD_TOOLS.values(), *game.FIXED_TOOLS.values()):
+            base = game.WITHOUT_TOOLS[old]
             self.source.write_bytes(self.samples[old])
             self.cli(self.source, "--patch", "tools")
             self.assertEqual(self.source.read_bytes(), self.samples[game.WITH_TOOLS[base]])

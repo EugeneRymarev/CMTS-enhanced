@@ -3,14 +3,16 @@
 The patcher ships with compiled routines in `tools531.py`. Building the patcher itself requires no C compiler. To reproduce the native code with LLVM 23.1.7 for Win64 and Python with `pefile`, run these commands from the repository root in a scratch checkout.
 
 ```powershell
-clang.exe --target=x86_64-pc-windows-msvc -Wall -Werror -O2 -ffreestanding -fno-stack-protector -funwind-tables -fno-builtin -c native/controls.c -o controls.obj
+clang.exe --target=x86_64-pc-windows-msvc -fno-jump-tables -Wall -Werror -O2 -ffreestanding -fno-stack-protector -funwind-tables -fno-builtin -c native/controls.c -o controls.obj
 lld-link.exe /dll /noentry /nodefaultlib /out:controls.dll /timestamp:0 /base:0x180000000 controls.obj
 python native/pack.py controls.dll
 git diff -- tools531.py
 ```
 
-The DLL is a temporary build artifact. The packer extracts position-independent code, read-only data and unwind records. It rejects imports and base relocations. Three leaf adapters pass the SDL event pointer to the handlers for world shortcuts, input mapping and key release. The game checks world shortcuts first. Skipping only the input mapping still lets quick save, dust view and founder relocation fire. Both stages check the current WASD and R flags on each press, including auto-repeat.
+The DLL is a temporary build artifact. The packer extracts position-independent code, read-only data and unwind records. It rejects imports and base relocations. Three leaf adapters pass the SDL event pointer to the handlers for world shortcuts, input mapping and key release. The game checks world shortcuts first. Skipping only the input mapping still lets quick save, dust view and founder relocation fire. Both stages check the current bindings and flags on each press, including auto-repeat.
 
-The installer keeps the 0.1.8 payload in `legacy018.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.9.
+A fourth adapter passes the keyboard menu event from R14. The extension adds a submenu before the native Back item, using the existing menu map and capture prompt. Both drawing and pointer handling use the same vertical offset. The four-byte preferences header remains compatible with 0.1.8 and 0.1.9. Six additional SDL scancodes store pick, rotate, up, left, down and right. An incomplete or invalid list falls back to the defaults without changing valid enable flags.
+
+The installer keeps the 0.1.8 and 0.1.9 payloads in `legacy018.py` and `legacy019.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.10.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.

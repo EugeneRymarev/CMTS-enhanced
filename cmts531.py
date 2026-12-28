@@ -9,6 +9,7 @@ import struct
 import cases531
 import tools531
 import legacy018
+import legacy019
 
 ORIGINAL = "original"
 TEXT = "text"
@@ -71,9 +72,16 @@ WITH_TOOLS = {
     for k in SHA256
 }
 OLD_TOOLS = {k: k + "-tools-v018" for k in WITH_TOOLS}
-WITHOUT_TOOLS = {v: k for mapping in (WITH_TOOLS, OLD_TOOLS) for k, v in mapping.items()}
-SHA256.update({OLD_TOOLS[k]: result[0] for k, result in legacy018.RESULTS.items()})
-SHA256.update({WITH_TOOLS[k]: result[0] for k, result in tools531.RESULTS.items()})
+FIXED_TOOLS = {k: k + "-tools-v019" for k in WITH_TOOLS}
+TOOL_VERSIONS = (
+    (10, WITH_TOOLS, tools531.RESULTS),
+    (9, FIXED_TOOLS, legacy019.RESULTS),
+    (8, OLD_TOOLS, legacy018.RESULTS),
+)
+WITHOUT_TOOLS = {v: k for _, mapping, _ in TOOL_VERSIONS for k, v in mapping.items()}
+TOOL_REVISION = {v: rev for rev, mapping, _ in TOOL_VERSIONS for v in mapping.values()}
+for _, mapping, catalog in TOOL_VERSIONS:
+    SHA256.update({mapping[k]: result[0] for k, result in catalog.items()})
 
 # PE checksum of each deterministic result. A changed byte fails SHA-256 verification.
 CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, UI: 0x42876F}
@@ -109,9 +117,10 @@ def base_state(state):
 def combine(*states):
     """Union of enabled features, retaining an older garage until upgraded."""
     base = _combine_features(*(WITHOUT_TOOLS.get(s, s) for s in states))
-    if any(s in WITH_TOOLS.values() for s in states):
-        return WITH_TOOLS[base]
-    return OLD_TOOLS[base] if any(s in OLD_TOOLS.values() for s in states) else base
+    for rev, mapping, _ in TOOL_VERSIONS:
+        if any(TOOL_REVISION.get(s) == rev for s in states):
+            return mapping[base]
+    return base
 
 
 def _combine_features(*states):
@@ -183,7 +192,7 @@ def build_target(data, target):
     wanted = target
     target = WITHOUT_TOOLS.get(target, target)
     if current in WITHOUT_TOOLS:
-        data = tools531.strip(data, legacy=current in OLD_TOOLS.values())
+        data = tools531.strip(data, version=TOOL_REVISION[current])
         current = WITHOUT_TOOLS[current]
         if identify(data) != current:
             raise ValueError("Controls base verification failed")
@@ -217,9 +226,9 @@ def build_target(data, target):
         if identify(buf) != requested:
             raise ValueError("Case transfer verification failed")
     if wanted in WITHOUT_TOOLS:
-        legacy = wanted in OLD_TOOLS.values()
-        catalog = legacy018.RESULTS if legacy else tools531.RESULTS
-        buf = tools531.add(buf, catalog[requested][1], legacy=legacy)
+        revision = TOOL_REVISION[wanted]
+        catalog = next(c for v, _, c in TOOL_VERSIONS if v == revision)
+        buf = tools531.add(buf, catalog[requested][1], version=revision)
         if identify(buf) != wanted:
             raise ValueError("Controls verification failed")
     return bytes(buf)
