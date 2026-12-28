@@ -144,6 +144,7 @@ API P keyboardMenu(P m,int page,int target,String *back,String *empty,P extra) {
     int ru=0;
     for (U j=0;j<back->len;j++)
         if (label[j]==0xd0 || label[j]==0xd1) ru=1;
+    o->ru=ru;
     String title={{0},0,15}, value={{0},0,15};
     assign(&title,"CMTS-enhanced >");
     ADD_MENU(m,page,MOD_PAGE,&title,&value,0);
@@ -270,8 +271,39 @@ API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label
     }
     return count;
 }
+// Use the rectangles that were actually drawn, including translated widths.
+#define BUTTONS ((Rect*)(base()+0x436580))
+API int resultButton(P button,Rect *box,P text,B *hover) {
+    int result=FN(int,0x68cb0,P,Rect*,P,B*)(button,box,text,hover);
+    P gs=PTR(base(),0x400838);
+    if (gs && AT(float,gs,0xe30)>0 && hover) {
+        U index=(U)hover-(U)(gs+0x4648);
+        if (index<4) BUTTONS[index]=*box;
+    }
+    return result;
+}
 API B settingsClick(P w,P pos,int action) {
     Options *o=OPT;
+    // The scenario result replaces the sliders and checkboxes. The native
+    // handler still checks the normal settings page before looking at buttons.
+    if (AT(float,w,0xe70)>0) {
+        if (pos && action==1 && !w[0x468a]) {
+            for (int i=0;i<4;i++) {
+                if (i<2 && !w[0x463a]) continue;
+                Rect b=BUTTONS[i];
+                if ((unsigned)(INT(pos,0)-b.x)<(unsigned)b.w &&
+                    (unsigned)(INT(pos,4)-b.y)<(unsigned)b.h) {
+                    INT(w,0x4688)=1<<(8*i);
+                    break;
+                }
+            }
+        }
+        int page=INT(w,0x46d0);
+        INT(w,0x46d0)=1;
+        B result=FN(B,0x3c0d0,P,P,int)(w,pos,action);
+        INT(w,0x46d0)=page;
+        return result;
+    }
     if (action==1 && INT(w,0x46d0)==1 && !w[0x468a] && pos) {
         for (int i=0;i<3;i++) {
             Rect r=o->rows[i];
@@ -288,18 +320,78 @@ API B settingsClick(P w,P pos,int action) {
     return FN(B,0x3c0d0,P,P,int)(w,pos,action);
 }
 
+// Scan only the unlocked shop section. Shop::findMatchingItem mutates
+// rotated matches, which is correct in the garage but wrong for a catalogue.
+static P stock(P w,P def) {
+    P head=PTR(w,0x420);
+    if (!head) return 0;
+    P n=PTR(head,8);
+    int type=INT(def,0x230);
+    while (n && !n[0x19]) {
+        int k=INT(n,0x20);
+        if (type!=k) { n=PTR(n,type<k?0:16); continue; }
+        P other=AT(U,def,0x148)?FN(P,0x169100,P,P)(w+0xe88,def+0x138):0;
+        P alternate=0;
+        for (P p=PTR(n,0x28); p!=PTR(n,0x30); p+=8) {
+            P t=PTR(p,0);
+            if (!t || PTR(t,0x58)!=PTR(t,0x60)) continue;
+            if (PTR(t,0x28)==def) return t;
+            if (other && PTR(t,0x28)==other) alternate=t;
+        }
+        return alternate;
+    }
+    return 0;
+}
+static P buyOne(P w,P t,double price) {
+    P copy=FN(P,0x2ebdbc,U)(0x130);
+    if (!copy) return 0;
+    FN(void,0xba10,P,P)(copy,t);
+    FN(void,0x1a12d0,P,double)(copy,AT(double,w,0x70));
+    INT(copy,0x128)=++INT(w,0x4ac);
+    FN(void,0xf1cf0,P,P,B)(w+0x7f8,copy,1);
+    FN(void,0xaef40,P,double)(w,-price);
+    return copy;
+}
+static void pick(P w,P item) {
+    if (!item || !PTR(item,0x28)) return;
+    if (FN(P,0xb86a0,P,P)(w,item)) return;
+    P t=stock(w,PTR(item,0x28));
+    if (!t) return;
+    P gs=w+0x40;
+    double usd=FN(double,0x19e160,P)(t);
+    double price=FN(double,0x1b99c0,P,double)(gs,usd);
+    if (!(price>0 && price<=FN(double,0x1b9bf0,P)(gs))) return;
+    if (!buyOne(w,t,price)) return;
+    FN(void,0x29cb20,P)(PTR(w,0x30));
+    // Normal grab leaves the purchased item in the garage on cancellation.
+    FN(P,0xb86a0,P,P)(w,item);
+}
+#include "gameplay.h"
+
+#include "clipboard.h"
+
+static int shortcut(P w,P event) {
+    int scan=INT(event,16);
+    return !w[0x10b8] && (scan==6 || scan==25) && (AT(unsigned short,event,24)&0xc0)
+        && !FN(B,0xfbd50,P)(w+0x45f8);
+}
 // Game::onKeyDown calls World::onKeyDown before key2input. Reserve the
 // physical keys at both stages, including repeat events. Leave bindings intact.
 API void worldKeyDown(P w,int sym,P event) {
     Options *o=options();
     int mode=modeFor(actionFor(o,INT(event,16)));
-    if (!(mode & o->flags))
+    if (!(mode & o->flags) && !shortcut(w,event))
         FN(void,0xc44b0,P,int)(w,sym);
 }
 
 static int key(P game,int sym,P event,int down) {
     P w=game+0x30;
     Options *o=options();
+    if (down && shortcut(w,event)) {
+        if (!event[13]) { o->pending=0; CLIP->request=INT(event,16); }
+        return 0;
+    }
+    if (down && INT(event,16)==41) CLIP->request=CLIP->mode=CLIP->frames=0;
     int action=actionFor(o,INT(event,16));
     int mode=modeFor(action);
     int move=mode==PAN?1<<(action-2):0;
@@ -333,50 +425,9 @@ API void cameraUpdate(P w,P cam,float dt,P room) {
     *speed=old;
 }
 
-// Scan only the unlocked shop section. Shop::findMatchingItem mutates
-// rotated matches, which is correct in the garage but wrong for a catalogue.
-static P stock(P w,P def) {
-    P head=PTR(w,0x420);
-    if (!head) return 0;
-    P n=PTR(head,8);
-    int type=INT(def,0x230);
-    while (n && !n[0x19]) {
-        int k=INT(n,0x20);
-        if (type!=k) { n=PTR(n,type<k?0:16); continue; }
-        P other=AT(U,def,0x148)?FN(P,0x169100,P,P)(w+0xe88,def+0x138):0;
-        P alternate=0;
-        for (P p=PTR(n,0x28); p!=PTR(n,0x30); p+=8) {
-            P t=PTR(p,0);
-            if (!t || PTR(t,0x58)!=PTR(t,0x60)) continue;
-            if (PTR(t,0x28)==def) return t;
-            if (other && PTR(t,0x28)==other) alternate=t;
-        }
-        return alternate;
-    }
-    return 0;
-}
-static void pick(P w,P item) {
-    if (!item || !PTR(item,0x28)) return;
-    if (FN(P,0xb86a0,P,P)(w,item)) return;
-    P t=stock(w,PTR(item,0x28));
-    if (!t) return;
-    P gs=w+0x40;
-    double usd=FN(double,0x19e160,P)(t);
-    double price=FN(double,0x1b99c0,P,double)(gs,usd);
-    if (!(price>0 && price<=FN(double,0x1b9bf0,P)(gs))) return;
-    P copy=FN(P,0x2ebdbc,U)(0x130);
-    if (!copy) return;
-    FN(void,0xba10,P,P)(copy,t);
-    FN(void,0x1a12d0,P,double)(copy,AT(double,w,0x70));
-    INT(copy,0x128)=++INT(w,0x4ac);
-    FN(void,0xf1cf0,P,P,B)(w+0x7f8,copy,1);
-    FN(void,0xaef40,P,double)(w,-price);
-    FN(void,0x29cb20,P)(PTR(w,0x30));
-    // Normal grab leaves the purchased item in the garage on cancellation.
-    FN(P,0xb86a0,P,P)(w,item);
-}
 API B facility(P w,P room,int action) {
     Options *o=OPT;
+    if ((CLIP->mode || CLIP->request) && clipAction(w,room,action)) return 1;
     if (action==0 && o->pending && !w[0x10b8] && FN(B,0x1cc300,P)(w+0x40)) {
         if ((o->pending & PICK) && !PTR(w,0xeb8)) {
             P top=PTR(room,0x198), child=PTR(room,0x1a0);
@@ -390,6 +441,8 @@ API B facility(P w,P room,int action) {
 }
 API B hoverFrame(P w,P pos,int action) {
     B handled=FN(B,0x24fe0,P,P,int)(w,pos,action);
+    CLIP->request=0;
+    clipStatus(w);
     OPT->pending=0; // Never replay a request after closing a dialog.
     return handled;
 }

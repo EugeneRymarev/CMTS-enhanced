@@ -65,7 +65,7 @@ class ControlsTests(unittest.TestCase):
             self.r(name, arg)
         for i, arg in enumerate(args[4:]):
             self.put(0x700020 + 8*i, 'Q', arg)
-        self.cpu.emu_start(0x580000 + tools531.CALLS[site][1], 0x600000, count=20000)
+        self.cpu.emu_start(0x580000 + tools531.CALLS[site][1], 0x600000, count=250000)
         self.assertEqual(self.r('RIP'), 0x600000)
         return self.r('EAX')
 
@@ -160,6 +160,151 @@ class ControlsTests(unittest.TestCase):
             if not expected:
                 cash[0] = 50
         self.assertEqual(costs, [int.from_bytes(struct.pack('<d', -50), 'little')])
+
+        # Shelf, tile and component placement reuse the garage-first path.
+        self.put(self.ev, 'QQ', self.obj, 0)
+        self.put(0x760000+0x1298, 'B', 1)
+        for site in (0x2ef38, 0x43f08, 0x47d08):
+            for item in (1234, 0x77d000):
+                self.put(held, 'Q', 0)
+                if item == 1234:
+                    stock.append(item)
+                self.run_hook(site, self.w, self.ev if site == 0x2ef38 else self.obj, 0, 0)
+                self.assertEqual(self.get(held), item)
+        self.assertEqual(costs, [int.from_bytes(struct.pack('<d', -50), 'little')]*4)
+        self.put(0x760000+0x1298, 'B', 0)
+        self.run_hook(0x43f08, self.w, self.obj)
+        self.assertEqual(len(costs), 4)
+
+    def number(self, value):
+        self.r('XMM0', struct.unpack('<Q', struct.pack('<d', value))[0])
+
+    def test_trade_wheel_dialog_and_hover(self):
+        ui, editor = self.w+0x16d0, self.w+0x10b8
+        self.stub(0x23d00, lambda: 1)
+        self.stub(0x20e00, lambda: self.obj)
+        self.stub(0x1eece0, lambda: self.number(price))
+        self.stub(0x20930, lambda: self.put(self.r('R8'), 'd', self.get(ui+72, 'd')))
+        self.stub(0x23c470, lambda: self.number(float(self.read_string(editor+120) or 0)))
+        fallback = []
+        self.stub(0xc5610, lambda: fallback.append(self.r('R8D')))
+        self.put(editor+0x210, 'Q', self.ev)
+        self.put(self.ev, 'QQ', 0x344690, self.w)
+        self.put(ui+0x458, 'B', 1)
+        for mode in (2, 3):
+            self.put(ui+16, 'I', mode)
+            for price, step in ((0.00049, 100000), (1, 10000), (99.99, 10000), (100, 1000)):
+                self.put(editor, 'B', 0)
+                self.put(ui+72, 'd', 0.125)
+                self.run_hook(0x28e626, self.w, 0, 1)
+                self.assertEqual(self.get(ui+72, 'd'), step+0.125)
+                self.put(editor, 'B', 1)
+                self.put(editor+120, 'QQQQ', 0, 0, 0, 15)
+                self.run_hook(0x28e626, self.w, 0, 2)
+                self.assertEqual(self.read_string(editor+120), str(2*step))
+                self.run_hook(0x28e626, self.w, 0, -3)
+                self.assertEqual(self.read_string(editor+120), '0')
+        self.put(self.ev, 'Q', 0x344658)  # fiat dialog
+        self.run_hook(0x28e626, self.w, 0, 1)
+        self.assertEqual(fallback, [1])
+        # Windows x64 passes the second argument in XMM1.
+        self.r('XMM1', struct.unpack('<Q', struct.pack('<d', 1e12))[0])
+        self.run_hook(0x9a02c, self.obj, 0, 8, 44)
+        self.assertEqual(self.read_string(self.obj), '1,000,000,000,000')
+
+    def test_supply_is_minted_amount_cached_until_next_sample(self):
+        ui, panel = self.w+0x16d0, self.src
+        self.put(ui+0x3b8, 'Q', self.w+64)
+        self.put(panel, '4i', 10, 20, 800, 600)
+        self.put(self.obj+0x88, 'd', 15)
+        samples, drawn = [], []
+        self.stub(0x71170, lambda: 1)
+        def supply():
+            samples.append(self.r('RCX'))
+            self.number(123456789)
+        self.stub(0x1ee110, supply)
+        self.stub(0xa3f20, lambda: 220)
+        self.stub(0x2984c0, lambda: self.dst)
+        self.stub(0x294bf0, lambda: drawn.append(self.read_string(self.r('RDX'))) or self.dst)
+        self.stub(0x6b20, lambda: 0)
+        self.stub(0x2947e0, lambda: 1)
+        for t in (1000, 1100, 1600, 900):
+            self.put(self.w+0x70, 'd', t)
+            self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
+        self.assertEqual(samples, [self.obj]*3)
+        self.assertEqual(drawn, ['Circulating  123,456,789']*4)
+
+    def test_research_uses_active_jobs_and_individual_speed(self):
+        gs, room, people = self.w+64, self.src, self.ev
+        self.put(0x400838, 'Q', gs)
+        self.put(gs+48, 'd', 1000)
+        self.put(gs+0x320, 'QQ', people, people+8)
+        self.put(people, 'Q', room)
+        self.put(room+0x180, 'QQ', people+8, people+40)
+        for i in range(4):
+            p = self.obj+512*i
+            self.put(people+8*(i+1), 'Q', p)
+            self.put(p+0x88, 'I', 152 if i==2 else 151)
+            self.put(p+0x108, 'I', 6 if i==3 else 8)
+        def measure():
+            self.put(self.r('R8'), 'd', 300 if self.r('RCX')==self.obj else 150)
+            self.number(0.75)
+        self.stub(0x15fb90, measure)
+        self.stub(0x194600, lambda: self.r('RDX')+0x100)
+        self.run_hook(0x85d2d, self.obj, self.obj+256, self.dst, self.dst+8)
+        self.assertAlmostEqual(self.get(self.dst, 'd'), 100)
+        self.assertEqual(self.get(0x436604, 'I'), 2)
+        self.assertAlmostEqual(self.get(0x436608, 'd'), 1100)
+        self.put(self.obj+0x88, 'I', 12)
+        self.run_hook(0x85d2d, self.obj, self.obj+256, self.dst, self.dst+8)
+        self.assertEqual(self.get(0x436604, 'I'), 1)
+
+    def test_salary_ceiling_in_local_currency(self):
+        hr = self.w+0x22d8
+        self.put(hr+0xd0, 'B', 1)
+        self.put(hr+0xe0, 'B', 1)
+        self.put(0x760000+0x1299, 'B', 1)
+        self.run_hook(0x28e626, self.w, 0, -1)
+        self.assertEqual(self.get(0x436600, 'I'), 100)
+        accepted = []
+        self.stub(0x1b99c0, lambda: self.number(wage*2))
+        self.stub(0x1a5190, lambda: accepted.append(wage))
+        for wage in (45, 50, 50.1):
+            self.run_hook(0x1a50bb, hr, self.obj)
+        self.assertEqual(accepted, [45, 50])
+
+    def test_result_buttons_keep_native_acts_and_ignore_stale_settings(self):
+        self.put(0x400838, 'Q', self.w+64)
+        self.put(self.w+0xe70, 'f', 0.5)
+        self.put(self.w+0x463a, 'B', 1)
+        self.stub(0x68cb0, lambda: 1)
+        flags = []
+        self.stub(0x3c0d0, lambda: flags.append((self.get(self.w+0x4688, 'I'),
+                                               self.get(self.w+0x46d0, 'I'))) or 1)
+        for i, site in enumerate((0xfaa0d, 0xfaa96, 0xfab64, 0xfac16)):
+            self.put(self.obj, 'iiii', i*100, 30, 90, 70)
+            self.run_hook(site, self.dst, self.obj, 0, self.w+0x4688+i)
+            self.put(self.w+0x4688, 'I', 0)
+            self.put(self.ev, 'ii', i*100+50, 50)
+            self.run_hook(0x25434, self.w, self.ev, 1)
+            self.assertEqual(self.get(self.w+0x46d0, 'I'), 0)
+        self.assertEqual(flags, [(1 << (8*i), 1) for i in range(4)])
+        self.assertEqual(self.get(self.opt+1, 'B'), 7)
+
+    def test_area_cursor_handles_reverse_selection_without_moving_mouse(self):
+        self.put(self.ev+24, 'H', 64)
+        self.key(6)
+        pos = self.w+0xd78
+        self.put(pos, '4i', 6, 9, 1, 1)
+        self.run_hook(0x257f5, self.w, self.src, 0)
+        self.put(pos, '4i', 3, 2, 1, 1)
+        drawn = []
+        self.stub(0x995f0, lambda: drawn.append(struct.unpack('<4i', self.cpu.mem_read(pos, 16))) or 1)
+        self.run_hook(0x75632, self.w, 0, self.src, 3, 2)
+        self.assertEqual(drawn, [(3, 2, 4, 8)])
+        self.assertEqual(struct.unpack('<4i', self.cpu.mem_read(pos, 16)), (3, 2, 1, 1))
+        self.run_hook(0x257f5, self.w, self.src, 2)
+        self.assertEqual(self.get(0x436708, 'I'), 0)
 
     def test_staff_selection_and_founder(self):
         menu, item, fn, vec = self.w+0xfb8, 0x770000, 0x771000, 0x772000

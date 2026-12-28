@@ -7,6 +7,28 @@ import zlib
 import pefile
 
 SITES = {
+    0x75632: (0x995f0, 'areaCursor'),
+    0x757a2: (0x995f0, 'areaCursor'),
+    0x760c3: (0x995f0, 'areaCursor'),
+    0x760f1: (0x995f0, 'areaCursor'),
+    0x9a02c: (0x233690, 'tradeAmount'),
+    0x1af4ff: (0x1af3a0, 'resetCandidates'),
+    0xfaa0d: (0x68cb0, 'resultButton'),
+    0xfaa96: (0x68cb0, 'resultButton'),
+    0xfab64: (0x68cb0, 'resultButton'),
+    0xfac16: (0x68cb0, 'resultButton'),
+    0x28d8d1: (0xa44d0, 'loadGame'),
+    0x3b241: (0xe0e00, 'scenario'),
+    0x3c001: (0xe0e00, 'scenario'),
+    0x47d08: (0xb86a0, 'repeatComponent'),
+    0x43f08: (0xb86a0, 'repeatFloor'),
+    0x28e626: (0xc5610, 'wheel'),
+    0x9c4ce: (0x71170, 'coinInfo'),
+    0x1abbfc: (0x294bf0, 'searchCaption'),
+    0x1a50bb: (0x1a5190, 'candidate'),
+    0x85d2d: (0x15fb90, 'progress'),
+    0x85dde: (0x233890, 'estimate'),
+    0x2ef38: (0xb6b70, 'repeatPlace'),
     0x25e23d: (0x26feb0, 'selectMenu'),
     0x26e449: (0x26feb0, 'selectMenu'),
     0x26f1cc: (0x26feb0, 'selectMenu'),
@@ -50,7 +72,12 @@ def pack(path):
     at = len(code)
     code.extend(struct.pack('<BBBBi', 0x4c, 0x89, 0xf2, 0xe9, exports['captureKey'] - at - 8))
     exports['captureKey'] = at
-    code.extend(bytes(-len(code) % 4))
+    # HRUI::drawSkillFilter keeps the panel in RDI.
+    at = len(code)
+    code.extend(struct.pack('<BBBBi', 0x49, 0x89, 0xf9, 0xe9, exports['searchCaption'] - at - 8))
+    exports['searchCaption'] = at
+    code.extend(bytes(-len(code) % 8))
+    code.extend(struct.pack('<d', 1e12))
     marker = struct.pack('<I', 0x1234abcd)
     assert code.count(marker) == 1
     lines = [f'BIAS = {code.index(marker):#x}', 'CALLS = {']

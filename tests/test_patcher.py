@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import sys
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -100,9 +101,9 @@ class FileTests(unittest.TestCase):
             self.assertIn("материнских" if lang == "ru" else "motherboard", lines[4])
             self.assertFalse(self.backup.exists())
 
-    def test_upgrade_controls_from_018_through_0110(self):
+    def test_upgrade_controls_from_018_through_0111(self):
         self.backup.write_bytes(self.samples["original"])
-        for old in (*game.OLD_TOOLS.values(), *game.FIXED_TOOLS.values(), *game.REMAPPED_TOOLS.values()):
+        for old in (*game.OLD_TOOLS.values(), *game.FIXED_TOOLS.values(), *game.REMAPPED_TOOLS.values(), *game.RESET_TOOLS.values()):
             base = game.WITHOUT_TOOLS[old]
             self.source.write_bytes(self.samples[old])
             self.cli(self.source, "--patch", "tools")
@@ -353,6 +354,18 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(tools and tools.keys().isdisjoint(text | garage | power | cases))
         for site in tools531.CALLS:
             sites.update(range(site - 0x1000, site - 0x1000 + 5))
+        for rva in (0x20a4d, 0x46d60, 0x46dd4):
+            sites.update(range(rva-0x1000, rva-0x1000+8))
+            self.assertEqual(struct.unpack_from("<d", data, rva-0xc00)[0], 1e5)
+            self.assertEqual(struct.unpack_from("<d", images["all"], rva-0xc00)[0], 1e12)
+        for rva in (0x20a69, 0x2894d, 0x29102, 0x46d4b, 0x46db8, 0x99fc3):
+            sites.update(range(rva-0x1000+4, rva-0x1000+8))
+            disp = struct.unpack_from("<i", data, rva-0xc00+4)[0]
+            self.assertEqual(rva+8+disp, 0x344878)
+        self.assertEqual(struct.unpack_from("<d", tools531.CODE, len(tools531.CODE)-8)[0], 1e12)
+        sites.add(0x7b02f-0x1000)
+        self.assertEqual(data[0x7b02f-0xc00], 75)
+        self.assertEqual(images["all"][0x7b02f-0xc00], 98)
         self.assertLessEqual(both.keys() - (text | garage | power).keys(), sites)
         self.assertEqual(tools531.strip(images["tools"]), data)
         self.assertEqual(cases531.strip(tools531.strip(images["all"])), previous)

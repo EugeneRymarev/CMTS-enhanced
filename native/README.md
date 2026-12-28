@@ -15,6 +15,14 @@ A fourth adapter passes the keyboard menu event from R14. The extension adds a s
 
 Three calls to the selection handler route mouse, keyboard and gamepad activation of Restore defaults to the same function. It clears pending actions and held directions, refreshes all six labels and writes the existing preferences format. Other rows use the original handler.
 
-The installer keeps the 0.1.8, 0.1.9 and 0.1.10 payloads in `legacy018.py`, `legacy019.py` and `legacy0110.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.11.
+The installer keeps the 0.1.8, 0.1.9, 0.1.10 and 0.1.11 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py` and `legacy0111.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.12.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.
+
+## Gameplay tools in 0.1.12
+
+[clipboard.h](clipboard.h) stores a preorder list of equipment definitions with parent indices and exclusive subtree ends. Before placement it reserves each garage object once, checks the quote and calls the game's placement validator. The cursor adapter restores the original cell immediately after each draw call. Loading a save or starting a scenario clears the selection.
+
+[gameplay.h](gameplay.h) handles repeat placement, research timing, hiring and trading. Research sums the rates returned by the native task estimator. Market quantity limits in [tools531.py](../tools531.py) use a separate constant restricted to trading sites. Do not edit the shared floating-point constant used by automatic payments. The bulk replacement row also changes with this module.
+
+The result screen bypasses the ordinary settings renderer. Its button bounds are recorded during rendering and used for click dispatch in [controls.c](controls.c). Test the four actions with the ordinary settings page both active and inactive.

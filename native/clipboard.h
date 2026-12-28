@@ -1,0 +1,323 @@
+// Rectangular clipboard. Snapshot only model, hierarchy, slot and facing.
+// A reusable arena is allocated once on the first copy. No pointers to the
+// source items or room are needed after taking the snapshot.
+enum { MAX_PARTS=16384, SELECTING=1, PREVIEW=2 };
+typedef struct {
+    P def, item, model;
+    int parent, end;
+    short x,y,z,turn;
+    double price;
+} Part;
+typedef struct {
+    Part *parts;
+    int mode, request, size, left, top, width, height, roots, purchased;
+    P firstRoom;
+    double total;
+    const char *message;
+    int frames;
+    P *reserved;
+} Clipboard;
+#define CLIP ((Clipboard*)(base()+0x436700))
+typedef struct { B ok, padding; short x,y,z; P parent; String error; } Placement;
+
+static void notify(const char *s) {
+    CLIP->message=s;
+    CLIP->frames=160;
+}
+static int shape(P obj,int parent,int depth) {
+    Clipboard *c=CLIP;
+    if (!obj || !PTR(obj,0x28) || c->size>=MAX_PARTS || depth>24) return 0;
+    int i=c->size++;
+    Part *p=c->parts+i;
+    p->def=PTR(obj,0x28);
+    p->parent=parent;
+    p->x=SHORT(obj,0x50);
+    p->y=SHORT(obj,0x52);
+    p->z=SHORT(obj,0x54);
+    p->turn=SHORT(obj,0x56);
+    if (parent<0) {
+        p->x-=c->left;
+        p->y-=c->top;
+        c->roots++;
+    }
+    for (P b=PTR(obj,0x58);b!=PTR(obj,0x60);b+=8)
+        if (!shape(PTR(b,0),i,depth+1)) return 0;
+    p->end=c->size;
+    return 1;
+}
+static int cols(P def,int turn) { return FN(int,0x169730,P,int)(def,turn); }
+static int rows(P def,int turn) { return FN(int,0x16d240,P,int)(def,turn); }
+
+static void snapshot(P room,int x,int y) {
+    Clipboard *c=CLIP;
+    if (c->firstRoom!=room) {
+        c->mode=0;
+        notify(OPT->ru?"Выберите углы в одном помещении":"Select both corners in the same room");
+        return;
+    }
+    c->mode=c->size=c->roots=0;
+    c->firstRoom=0;
+    if (!c->parts) c->parts=FN(Part*,0x2ebdbc,U)(sizeof(Part)*MAX_PARTS);
+    if (!c->parts) return;
+    if (!c->reserved) c->reserved=FN(P*,0x2ebdbc,U)(sizeof(P)*MAX_PARTS*2);
+    if (!c->reserved) return;
+    if (x<c->left) { int tmp=x; x=c->left; c->left=tmp; }
+    if (y<c->top) { int tmp=y; y=c->top; c->top=tmp; }
+    c->width=x-c->left+1;
+    c->height=y-c->top+1;
+    for (P a=PTR(room,0x148);a!=PTR(room,0x150);a+=8) {
+        P obj=PTR(a,0);
+        if (!obj) continue;
+        P def=PTR(obj,0x28);
+        // Walls, doors and floor tiles form the room, not its equipment.
+        if (!def || INT(def,0x234)==2 || INT(def,0x234)==0x17 || INT(def,0x2b4)==7) continue;
+        int u=SHORT(obj,0x50),v=SHORT(obj,0x52),turn=SHORT(obj,0x56);
+        if (u<c->left || v<c->top || u>x || v>y || turn<0 || turn>3) continue;
+        if (u+cols(def,turn)>x+1 || v+rows(def,turn)>y+1) continue;
+        if (!shape(obj,-1,0)) { c->size=0; notify("Selection too large"); return; }
+    }
+    notify(c->size?(OPT->ru?"Скопировано · Ctrl+V":"Copied · Ctrl+V"):
+                   (OPT->ru?"Нет оборудования":"No equipment"));
+}
+
+// Match all nested slots before consuming an already assembled object.
+// Never dismantle a nonmatching rig just to obtain its case.
+static int sameAssembly(Part *p,P item) {
+    Part *child=p+1;
+    for (P b=PTR(item,0x58);b!=PTR(item,0x60);b+=8) {
+        P sub=PTR(b,0);
+        if (!sub || child>=CLIP->parts+p->end || PTR(sub,0x28)!=child->def ||
+            SHORT(sub,0x50)!=child->x || SHORT(sub,0x52)!=child->y ||
+            SHORT(sub,0x54)!=child->z || SHORT(sub,0x56)!=child->turn ||
+            !sameAssembly(child,sub)) return 0;
+        child=CLIP->parts+child->end;
+    }
+    return child==CLIP->parts+p->end;
+}
+static P *reservation(P obj) {
+    unsigned index=((U)obj>>4)*2654435761u;
+    P *table=CLIP->reserved;
+    unsigned mask=MAX_PARTS*2-1;
+    while (table[index&mask] && table[index&mask]!=obj) index++;
+    return table+(index&mask);
+}
+static P reserve(P w,Part *p) {
+    P head=PTR(w,0x800);
+    if (!head) return 0;
+    int key=INT(p->def,0x230);
+    P alternate=AT(U,p->def,0x148)?FN(P,0x169100,P,P)(w+0xe88,p->def+0x138):0;
+    for (P n=PTR(head,8);n && !n[0x19];) {
+        int kind=INT(n,0x20);
+        if (kind!=key) { n=PTR(n,key<kind?0:16); continue; }
+        P empty=0;
+        for (P it=PTR(n,0x28);it!=PTR(n,0x30);it+=8) {
+            P obj=PTR(it,0);
+            if (!obj || !PTR(obj,0x28) || (PTR(obj,0x28)!=p->def && PTR(obj,0x28)!=alternate)) continue;
+            if (*reservation(obj)) continue;
+            if (PTR(obj,0x58)==PTR(obj,0x60)) {
+                if (p+1==CLIP->parts+p->end) return obj;
+                empty=obj;
+            } else if (sameAssembly(p,obj)) return obj;
+        }
+        return empty;
+    }
+    return 0;
+}
+static int plan(P w) {
+    Clipboard *c=CLIP;
+    for (int i=0;i<2*MAX_PARTS;i++) c->reserved[i]=0;
+    c->total=0;
+    c->purchased=0;
+    for (int i=0;i<c->size;i++) c->parts[i].item=0;
+    for (int i=0;i<c->size;i++) {
+        Part *p=c->parts+i;
+        p->model=0;
+        p->item=reserve(w,p);
+        if (p->item) {
+            *reservation(p->item)=p->item;
+            if (PTR(p->item,0x58)!=PTR(p->item,0x60)) i=p->end-1;
+        } else {
+            p->model=stock(w,p->def);
+            if (!p->model) return 0;
+            double usd=FN(double,0x19e160,P)(p->model);
+            p->price=FN(double,0x1b99c0,P,double)(w+0x40,usd);
+            if (!(p->price>0)) return 0;
+            c->total+=p->price;
+            c->purchased++;
+        }
+    }
+    return 1;
+}
+static int available(P w,P room,int x,int y) {
+    Clipboard *c=CLIP;
+    for (int i=0;i<c->size;i=c->parts[i].end) {
+        Part *p=c->parts+i;
+        int u=x+p->x,v=y+p->y,wide=cols(p->def,p->turn),high=rows(p->def,p->turn);
+        if (wide<1 || high<1 || u<0 || v<0 || u+wide>INT(room,0x20) || v+high>INT(room,0x24)) return 0;
+        for (int a=u;a<u+wide;a++) for (int b=v;b<v+high;b++) {
+            P tile=FN(P,0xeabf0,P,int,int)(room+8,a,b);
+            if (!tile || PTR(tile,0)) return 0;
+        }
+        P pair[2]={p->item?p->item:p->model,0};
+        Placement test;
+        int oldTurn=INT(w,0xed0);
+        INT(w,0xed0)=p->turn;
+        FN(Placement*,0xb0290,P,Placement*,P,P*,int,int)(w,&test,room,pair,u,v);
+        INT(w,0xed0)=oldTurn;
+        FN(void,0x6b20,String*)(&test.error);
+        if (!test.ok || test.parent) return 0;
+    }
+    return 1;
+}
+// The vanilla component installer propagates PSU efficiency to the rig.
+static void updateEfficiency(P item,double factor) {
+    DBL(item,0xd8)=factor;
+    for (P a=PTR(item,0x58);a!=PTR(item,0x60);a+=8)
+        updateEfficiency(PTR(a,0),factor);
+}
+static void paste(P w,P room,int x,int y) {
+    Clipboard *c=CLIP;
+    int ru=OPT->ru;
+    double shown=c->total;
+    if (!plan(w)) { notify(ru?"Модель недоступна":"Model unavailable"); return; }
+    if (c->total>shown+0.005) {
+        c->mode=0;
+        notify(ru?"Цена изменилась · повторите Ctrl+V":"Price changed · press Ctrl+V again");
+        return;
+    }
+    if (c->total>FN(double,0x1b9bf0,P)(w+0x40)) {
+        notify(ru?"Недостаточно денег":"Insufficient funds"); return;
+    }
+    if (!available(w,room,x,y)) { notify(ru?"Место занято или недоступно":"Invalid or occupied tiles"); return; }
+    for (int i=0;i<c->size;i++) {
+        Part *p=c->parts+i;
+        if (p->item && PTR(p->item,0x58)!=PTR(p->item,0x60)) { i=p->end-1; continue; }
+        if (!p->item) {
+            p->item=buyOne(w,p->model,p->price);
+            if (!p->item) { notify("Purchase stopped"); return; }
+        }
+    }
+    for (int i=0;i<c->size;i++) {
+        Part *p=c->parts+i;
+        if (!p->item) continue;
+        P obj=p->item;
+        PTR(obj,0x28)=p->def;
+        SHORT(obj,0x56)=p->turn;
+        if (p->parent>=0) {
+            FN(void,0xf6070,P,P)(w+0x7f8,obj);
+            SHORT(obj,0x50)=p->x;
+            SHORT(obj,0x52)=p->y;
+            SHORT(obj,0x54)=p->z;
+            FN(void,0x1a13d0,P,P)(c->parts[p->parent].item+0x58,obj);
+        }
+    }
+    for (int i=0;i<c->size;i++) {
+        Part *part=c->parts+i;
+        if (part->item && part->parent>=0 && INT(part->def,0x230)==11)
+            updateEfficiency(c->parts[part->parent].item,FN(double,0x16cb30,P)(part->def));
+    }
+    for (int i=0;i<c->size;i=c->parts[i].end) {
+        Part *p=c->parts+i;
+        P pair[2]={p->item,0};
+        FN(void,0x48310,P,P,int)(w+0xeb8,p->item,0);
+        INT(w,0xecc)=x+p->x;
+        INT(w,0xec8)=y+p->y;
+        Placement place;
+        place.ok=1;
+        place.x=place.y=place.z=0;
+        place.parent=0;
+        place.error.buf[0]=0;
+        place.error.len=0;
+        place.error.cap=15;
+        FN(void,0xc5c30,P,P,P*,Placement*)(w,room,pair,&place);
+    }
+    FN(void,0x29cfe0,P)(PTR(w,0x30));
+    c->mode=0;
+    notify(ru?"Размещено · Ctrl+V для повтора":"Placed · Ctrl+V to repeat");
+}
+static int clipAction(P w,P room,int action) {
+    Clipboard *c=CLIP;
+    int req=c->request,ru=OPT->ru;
+    c->request=0;
+    if (PTR(w,0xeb8) || w[0x10b8]) { c->mode=0; return 0; }
+    if (action==2 && c->mode) { c->mode=c->frames=0; return 1; }
+    if (!FN(B,0x1cc300,P)(w+0x40)) return 0;
+    int x=INT(w,0xd78),y=INT(w,0xd7c);
+    if (req==6 && c->mode!=SELECTING) {
+        c->mode=SELECTING; c->firstRoom=room; c->left=x; c->top=y;
+        c->frames=0;
+    } else if (c->mode==SELECTING && (action==1 || req==6)) {
+        snapshot(room,x,y);
+        return 1;
+    } else if (req==25 && !c->size) {
+        notify(ru?"Сначала скопируйте участок · Ctrl+C":"Copy an area first · Ctrl+C");
+    } else if (req==25 && c->size) {
+        c->mode=c->frames=0;
+        if (!plan(w)) notify(ru?"Модель недоступна":"Model unavailable");
+        else c->mode=PREVIEW;
+    } else if (c->mode==PREVIEW && action==1) {
+        paste(w,room,x,y);
+        return 1;
+    }
+    return 0;
+}
+// The game draws the isometric cursor one section at a time, in depth
+// order. Substitute a rectangle only while drawing, never during picking.
+API int areaCursor(P w,P cam,P room,int col,int row) {
+    Clipboard *c=CLIP;
+    Rect *cursor=(Rect*)(w+0xd78);
+    Rect saved=*cursor;
+    if (c->mode && saved.x>=0 && saved.y>=0 && !PTR(w,0xeb8)) {
+        if (c->mode==PREVIEW) {
+            cursor->w=c->width;
+            cursor->h=c->height;
+        } else if (room==c->firstRoom) {
+            int dx=saved.x-c->left,dy=saved.y-c->top;
+            cursor->x=dx<0?saved.x:c->left;
+            cursor->y=dy<0?saved.y:c->top;
+            cursor->w=(dx<0?-dx:dx)+1;
+            cursor->h=(dy<0?-dy:dy)+1;
+        }
+    }
+    int count=FN(int,0x995f0,P,P,P,int,int)(w,cam,room,col,row);
+    *cursor=saved;
+    return count;
+}
+static void clipStatus(P w) {
+    Clipboard *c=CLIP;
+    if (!c->mode && !c->frames) return;
+    int ru=OPT->ru;
+    char buf[240], *p=buf;
+    if (c->frames) { c->frames--; append(p,c->message); }
+    else if (c->mode==SELECTING) {
+        p=append(p,ru?"ЛКМ · второй угол   ":"Click opposite corner   ");
+        p=digits(p,c->left,0); *p++=','; p=digits(p,c->top,0);
+        int dx=INT(w,0xd78)-c->left,dy=INT(w,0xd7c)-c->top;
+        p=append(p,"   ");
+        p=digits(p,(dx<0?-dx:dx)+1,0);
+        *p++='x'; p=digits(p,(dy<0?-dy:dy)+1,0);
+        append(p,ru?"   ПКМ · отмена":"   RMB · cancel");
+    } else {
+        p=digits(p,c->width,0); *p++='x'; p=digits(p,c->height,0);
+        p=append(p,ru?"   Объектов ":"   Objects "); p=digits(p,c->roots,0);
+        p=append(p,ru?"   Докупить ":"   Buy "); p=digits(p,c->purchased,0);
+        p=append(p,"   ~"); p=digits(p,(U)(c->total+0.5),1);
+        append(p,ru?"   ЛКМ · вставить / ПКМ · отмена":"   LMB · place / RMB · cancel");
+    }
+    line(PTR(w,0x30),buf,18,42,1200,1);
+}
+
+static void clearSession(void) {
+    CLIP->mode=CLIP->size=CLIP->request=CLIP->frames=0;
+    EX->coin=EX->searched=0;
+    for (int i=0;i<4;i++) BUTTONS[i].w=0;
+    EX->contributors=EX->salary=0;
+}
+API U scenario(P w,P config) {
+    clearSession();
+    return FN(U,0xe0e00,P,P)(w,config);
+}
+API U loadGame(P w,int slot,P info) {
+    clearSession();
+    return FN(U,0xa44d0,P,int,P)(w,slot,info);
+}
