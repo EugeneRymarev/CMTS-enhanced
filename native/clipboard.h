@@ -16,6 +16,7 @@ typedef struct {
     const char *message;
     int frames;
     P *reserved;
+    int rotation;
 } Clipboard;
 #define CLIP ((Clipboard*)(base()+0x436700))
 typedef struct { B ok, padding; short x,y,z; P parent; String error; } Placement;
@@ -55,7 +56,7 @@ static void snapshot(P room,int x,int y) {
         notify(OPT->ru?"Выберите углы в одном помещении":"Select both corners in the same room");
         return;
     }
-    c->mode=c->size=c->roots=0;
+    c->mode=c->size=c->roots=c->rotation=0;
     c->firstRoom=0;
     if (!c->parts) c->parts=FN(Part*,0x2ebdbc,U)(sizeof(Part)*MAX_PARTS);
     if (!c->parts) return;
@@ -148,11 +149,34 @@ static int plan(P w) {
     }
     return 1;
 }
+// Rotate the footprint around the selection, including its empty margins.
+// Keep original facings and local slots for garage matching. The game rotates
+// the actual assembly only after a successful placement check.
+static void rotateArea(Clipboard *c) {
+    for (int i=0;i<c->size;i=c->parts[i].end) {
+        Part *p=c->parts+i;
+        int width=cols(p->def,(p->turn+c->rotation)&3);
+        int x=p->x;
+        p->x=p->y;
+        p->y=c->width-x-width;
+    }
+    int width=c->width;
+    c->width=c->height;
+    c->height=width;
+    c->rotation=(c->rotation+1)&3;
+    c->frames=0;
+}
 static int available(P w,P room,int x,int y) {
     Clipboard *c=CLIP;
     for (int i=0;i<c->size;i=c->parts[i].end) {
         Part *p=c->parts+i;
-        int u=x+p->x,v=y+p->y,wide=cols(p->def,p->turn),high=rows(p->def,p->turn);
+        int turn=p->turn;
+        if (c->rotation) {
+            // Same two/four facings as the native rotate handler.
+            int two=INT(p->def,0x2b4)==7 || FN(B,0x189bf0,P)(p->def);
+            turn=(turn+c->rotation)&(two?1:3);
+        }
+        int u=x+p->x,v=y+p->y,wide=cols(p->def,turn),high=rows(p->def,turn);
         if (wide<1 || high<1 || u<0 || v<0 || u+wide>INT(room,0x20) || v+high>INT(room,0x24)) return 0;
         for (int a=u;a<u+wide;a++) for (int b=v;b<v+high;b++) {
             P tile=FN(P,0xeabf0,P,int,int)(room+8,a,b);
@@ -161,7 +185,7 @@ static int available(P w,P room,int x,int y) {
         P pair[2]={p->item?p->item:p->model,0};
         Placement test;
         int oldTurn=INT(w,0xed0);
-        INT(w,0xed0)=p->turn;
+        INT(w,0xed0)=turn;
         FN(Placement*,0xb0290,P,Placement*,P,P*,int,int)(w,&test,room,pair,u,v);
         INT(w,0xed0)=oldTurn;
         FN(void,0x6b20,String*)(&test.error);
@@ -220,6 +244,9 @@ static void paste(P w,P room,int x,int y) {
         Part *p=c->parts+i;
         P pair[2]={p->item,0};
         FN(void,0x48310,P,P,int)(w+0xeb8,p->item,0);
+        // Rotate the held copy like RMB, without cycling to another model.
+        for (int j=0;j<c->rotation;j++)
+            FN(B,0x44560,P,P,B)(w+0xeb8,w+0xe88,0);
         INT(w,0xecc)=x+p->x;
         INT(w,0xec8)=y+p->y;
         Placement place;
@@ -242,6 +269,10 @@ static int clipAction(P w,P room,int action) {
     if (PTR(w,0xeb8) || w[0x10b8]) { c->mode=0; return 0; }
     if (action==2 && c->mode) { c->mode=c->frames=0; return 1; }
     if (!FN(B,0x1cc300,P)(w+0x40)) return 0;
+    if (c->mode==PREVIEW && (OPT->pending & ROTATE)) {
+        OPT->pending&=~ROTATE;
+        rotateArea(c);
+    }
     int x=INT(w,0xd78),y=INT(w,0xd7c);
     if (req==6 && c->mode!=SELECTING) {
         c->mode=SELECTING; c->firstRoom=room; c->left=x; c->top=y;
@@ -299,6 +330,16 @@ static void clipStatus(P w) {
         append(p,ru?"   ПКМ · отмена":"   RMB · cancel");
     } else {
         p=digits(p,c->width,0); *p++='x'; p=digits(p,c->height,0);
+        p=append(p,"   "); p=digits(p,c->rotation*90,0);
+        p=append(p,"°");
+        if (OPT->flags & ROTATE) {
+            char name[8];
+            const char *key=keyName(binding(OPT,1),name);
+            if (key) {
+                p=append(p,"   "); p=append(p,key);
+                p=append(p,ru?" · поворот":" · rotate");
+            }
+        }
         p=append(p,ru?"   Объектов ":"   Objects "); p=digits(p,c->roots,0);
         p=append(p,ru?"   Докупить ":"   Buy "); p=digits(p,c->purchased,0);
         p=append(p,"   ~"); p=digits(p,(U)(c->total+0.5),1);

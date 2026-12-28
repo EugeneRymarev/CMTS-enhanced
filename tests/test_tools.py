@@ -306,6 +306,41 @@ class ControlsTests(unittest.TestCase):
         self.run_hook(0x257f5, self.w, self.src, 2)
         self.assertEqual(self.get(0x436708, 'I'), 0)
 
+    def test_preview_turns_whole_footprints_and_preserves_local_slots(self):
+        clip, parts = 0x436700, 0x770000
+        self.put(clip, 'Q8i', parts, 2, 0, 3, 0, 0, 5, 3, 2)
+        # Two roots with an asymmetric margin and an embedded component.
+        for i, (parent, end, x, y, turn) in enumerate([
+                (-1, 2, 1, 0, 0), (0, 2, 7, 3, 2), (-1, 3, 4, 1, 1)]):
+            self.put(parts+48*i, 'Q16xii4h', self.obj, parent, end, x, y, 0, turn)
+        self.stub(0x169730, lambda: 1 if self.r('EDX') & 1 else 2)
+        def shape():
+            return (struct.unpack('<ii', self.cpu.mem_read(clip+28, 8)),
+                    *(struct.unpack('<hh', self.cpu.mem_read(parts+48*i+32, 4)) for i in (0, 2)))
+        def press(scan, repeat=0):
+            self.key(scan, repeat=repeat)
+            self.run_hook(0x257f5, self.w, self.src, 0)
+        original = bytes(self.cpu.mem_read(parts, 144))
+        initial = shape()
+        self.put(self.opt+1, 'B', 5)
+        press(21)
+        self.put(self.opt+1, 'B', 7)
+        press(21, repeat=1)
+        self.assertEqual(shape(), initial)
+        press(21)
+        self.assertEqual(shape(), ((3, 5), (0, 2), (1, 0)))
+        self.put(self.opt+57, 'B', 8)  # Rotate rebound to E
+        press(21)
+        self.assertEqual(self.get(clip+88, 'i'), 1)
+        press(8)
+        self.assertEqual(shape(), ((5, 3), (2, 2), (0, 0)))
+        press(8)
+        self.assertEqual(shape(), ((3, 5), (2, 1), (0, 4)))
+        press(8)
+        self.assertEqual(shape(), initial)
+        self.assertEqual(self.get(clip+88, 'i'), 0)
+        self.assertEqual(bytes(self.cpu.mem_read(parts, 144)), original)
+
     def test_staff_selection_and_founder(self):
         menu, item, fn, vec = self.w+0xfb8, 0x770000, 0x771000, 0x772000
         self.put(self.w+0x360, 'QQ', vec, vec+16)

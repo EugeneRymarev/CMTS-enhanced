@@ -15,7 +15,7 @@ A fourth adapter passes the keyboard menu event from R14. The extension adds a s
 
 Three calls to the selection handler route mouse, keyboard and gamepad activation of Restore defaults to the same function. It clears pending actions and held directions, refreshes all six labels and writes the existing preferences format. Other rows use the original handler.
 
-The installer keeps the 0.1.8, 0.1.9, 0.1.10 and 0.1.11 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py` and `legacy0111.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.12.
+The installer keeps the 0.1.8, 0.1.9, 0.1.10, 0.1.11 and 0.1.12 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py` and `legacy0112.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.13.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.
 
@@ -26,3 +26,9 @@ The installer adds one read-only executable section and uses the zero-filled end
 [gameplay.h](gameplay.h) handles repeat placement, research timing, hiring and trading. Research sums the rates returned by the native task estimator. Market quantity limits in [tools531.py](../tools531.py) use a separate constant restricted to trading sites. Do not edit the shared floating-point constant used by automatic payments. The bulk replacement row also changes with this module.
 
 The result screen bypasses the ordinary settings renderer. Its button bounds are recorded during rendering and used for click dispatch in [controls.c](controls.c). Test the four actions with the ordinary settings page both active and inactive.
+
+## Area rotation in 0.1.13
+
+During paste preview, the existing Rotate binding transforms each root footprint from (x, y) to (y, area width − x − current item width) and exchanges the selection dimensions. Child slots remain in local coordinates. Placement checks use the resulting facing. On confirmation, the native rotation routine at RVA `0x44560` turns the held assembly before placement, with model cycling disabled. Preview never modifies garage items or the source equipment.
+
+When rebuilding a 0.1.12 installation, trade references must target the limit at the end of the selected version's payload. Using the current payload length would change older files even when updating an unrelated feature.
