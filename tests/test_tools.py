@@ -74,13 +74,33 @@ class ControlsTests(unittest.TestCase):
         self.put(self.ev + 13, 'BxxI', repeat, scan)
         return self.run_hook(0x28e40e if up else 0x28e32a, self.w-0x30, 999)
 
+    def test_world_shortcuts_respect_each_checkbox(self):
+        # World::onKeyDown runs before key2input and can already have saved
+        # the game, toggled the dust layer or relocated the founder.
+        seen = []
+        self.stub(0xc44b0, lambda: seen.append((self.r('RCX'), self.r('EDX'))))
+        for flags in (0, 4, 6, 2, 0, 7, 1):
+            self.put(self.opt+1, 'B', flags)
+            for scan, symbol, bit in ((26, 'w', 4), (4, 'a', 4), (22, 's', 4),
+                                      (7, 'd', 4), (21, 'r', 2), (11, 'h', 0)):
+                for repeat in (0, 1):
+                    seen.clear()
+                    self.put(self.ev+13, 'BxxI', repeat, scan)
+                    self.r('RBP', self.ev)
+                    self.run_hook(0x28e31f, self.w, ord(symbol))
+                    expected = [] if flags & bit else [(self.w, ord(symbol))]
+                    self.assertEqual(seen, expected, (flags, symbol, repeat))
+                    mapped = self.key(scan, repeat=repeat)
+                    self.assertEqual(mapped, 0 if flags & bit else 42)
+                    self.key(scan, up=True)
+
     def test_disabled_repeat_text_modal_and_rotate(self):
         self.put(self.opt+1, 'B', 0)
         self.assertEqual(self.key(20), 42)
         self.put(self.opt+1, 'B', 7)
-        self.put(self.w+0x1058, 'B', 1)
+        self.put(self.w+0x10b8, 'B', 1)
         self.assertEqual(self.key(20), 42)
-        self.put(self.w+0x1058, 'B', 0)
+        self.put(self.w+0x10b8, 'B', 0)
         self.key(20, repeat=1)
         self.assertEqual(self.get(self.opt+2, 'B'), 0)
         self.key(20)
@@ -212,6 +232,18 @@ class ControlsTests(unittest.TestCase):
             self.put(self.ev, 'ii', 21, y)
             self.run_hook(0x25434, self.w, self.ev, 1)
             self.assertEqual(self.get(saved, 'I'), 0x434d5400 | mask)
+        # Toggle each option on the existing screen without reloading settings.
+        native = []
+        self.stub(0xc44b0, lambda: native.append(self.r('EDX')))
+        for y, scan, symbol in [(128, 21, 'r'), (150, 22, 's')]:
+            for enabled in (False, True):
+                self.put(self.ev, 'ii', 21, y)
+                self.run_hook(0x25434, self.w, self.ev, 1)
+                self.put(self.ev+16, 'I', scan)
+                self.r('RBP', self.ev)
+                native.clear()
+                self.run_hook(0x28e31f, self.w, ord(symbol))
+                self.assertEqual(native, [] if enabled else [ord(symbol)])
         self.put(self.opt, 'BB', 0, 0)
         self.key(20)
         self.assertEqual(self.get(self.opt+1, 'B'), 6)

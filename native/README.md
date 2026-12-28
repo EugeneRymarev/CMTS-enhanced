@@ -9,6 +9,8 @@ python native/pack.py controls.dll
 git diff -- tools531.py
 ```
 
-The DLL is a temporary build artifact. The packer extracts position-independent code, read-only data and unwind records. It rejects imports and base relocations. The two leaf adapters supply the SDL event pointer held in a nonvolatile register at each key call site.
+The DLL is a temporary build artifact. The packer extracts position-independent code, read-only data and unwind records. It rejects imports and base relocations. Three leaf adapters pass the SDL event pointer to the handlers for world shortcuts, input mapping and key release. The game checks world shortcuts first. Skipping only the input mapping still lets quick save, dust view and founder relocation fire. Both stages check the current WASD and R flags on each press, including auto-repeat.
+
+The installer keeps the 0.1.8 payload in `legacy018.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.9.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.

@@ -107,14 +107,27 @@ API B settingsClick(P w,P pos,int action) {
 }
 
 // SDL scancodes keep the same physical keys on non-Latin layouts.
+static int moveBit(int sc) {
+    return sc==26?1:sc==4?2:sc==22?4:sc==7?8:0;
+}
+
+// Game::onKeyDown calls World::onKeyDown before key2input. Reserve the
+// physical keys at both stages, including repeat events. Leave bindings intact.
+API void worldKeyDown(P w,int sym,P event) {
+    int sc=INT(event,16);
+    int reserved=moveBit(sc)?PAN:sc==21?ROTATE:0;
+    if (!reserved || !(options()->flags & reserved))
+        FN(void,0xc44b0,P,int)(w,sym);
+}
+
 static int key(P game,int sym,P event,int down) {
     P w=game+0x30;
     Options *o=options();
     int sc=INT(event,16);
-    int move=sc==26?1:sc==4?2:sc==22?4:sc==7?8:0;
+    int move=moveBit(sc);
     int mode=move?PAN:sc==20?PICK:sc==21?ROTATE:0;
     if (!down) o->held &= ~move;
-    if (!(mode & o->flags) || w[0x1058])
+    if (!(mode & o->flags) || w[0x10b8])
         return FN(int,0x28dc10,P,int)(game,sym);
     if (down && !event[13] && !(AT(unsigned short,event,24)&0xfc0) &&
         !FN(B,0xfbd50,P)(w+0x45f8)) {
@@ -135,7 +148,7 @@ API B direction(P camera,int *out) {
 }
 API void cameraUpdate(P w,P cam,float dt,P room) {
     Options *o=OPT;
-    if (w[0x1058] || (o->held && FN(B,0xfbd50,P)(w+0x45f8))) o->held=0;
+    if (w[0x10b8] || (o->held && FN(B,0xfbd50,P)(w+0x45f8))) o->held=0;
     int *speed=&INT(PTR(w,0x30),0x1294);
     int old=*speed;
     if (o->held && !old) *speed=1;
@@ -187,7 +200,7 @@ static void pick(P w,P item) {
 }
 API B facility(P w,P room,int action) {
     Options *o=OPT;
-    if (action==0 && o->pending && !w[0x1058] && FN(B,0x1cc300,P)(w+0x40)) {
+    if (action==0 && o->pending && !w[0x10b8] && FN(B,0x1cc300,P)(w+0x40)) {
         if ((o->pending & PICK) && !PTR(w,0xeb8)) {
             P top=PTR(room,0x198), child=PTR(room,0x1a0);
             if (top) pick(w,child?child:top);

@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -34,7 +34,10 @@ def label(state):
     if state == game.TOOLS:
         return tr("keyboard controls and staff transfers", "управление с клавиатуры и перевод сотрудников")
     if state in game.WITHOUT_TOOLS:
-        return label(game.WITHOUT_TOOLS[state]) + " + " + label(game.TOOLS)
+        base = game.WITHOUT_TOOLS[state]
+        suffix = " (0.1.8)" if state in game.OLD_TOOLS.values() else ""
+        prefix = "" if base == game.ORIGINAL else label(base) + " + "
+        return prefix + label(game.TOOLS) + suffix
     if state == game.CASES:
         return tr("bulk case and motherboard transfers",
                   "перенос деталей при массовой замене корпусов и материнских плат")

@@ -7,6 +7,7 @@ import zlib
 import pefile
 
 SITES = {
+    0x28e31f: (0xc44b0, 'worldKeyDown'),
     0x28e32a: (0x28dc10, 'keyDown'),
     0x28e40e: (0x28dc10, 'keyUp'),
     0x69fdc: (0x24fe0, 'hoverFrame'),
@@ -34,7 +35,7 @@ def pack(path):
         r = e.struct
         entries.append(tuple(k - 0x1000 for k in (r.BeginAddress, r.EndAddress, r.UnwindData)))
     # Leaf adapters pass the caller's SDL event in r8 (rbp down, rdi up).
-    for name, source in [('keyDown', 0xe8), ('keyUp', 0xf8)]:
+    for name, source in [('worldKeyDown', 0xe8), ('keyDown', 0xe8), ('keyUp', 0xf8)]:
         at = len(code)
         code.extend(struct.pack('<BBBBi', 0x49, 0x89, source, 0xe9, exports[name] - at - 8))
         exports[name] = at
