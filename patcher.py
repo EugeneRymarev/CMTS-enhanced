@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -27,12 +27,17 @@ def tr(en, ru):
 language = "en"
 
 
-MENU = {"1": game.TEXT, "2": game.GARAGE, "3": game.ALL, "5": game.POWER, "6": game.CASES}
+MENU = {"1": game.ALL, "2": game.TEXT, "3": game.GARAGE, "4": game.POWER, "5": game.CASES}
 
 
 def label(state):
     if state == game.CASES:
-        return tr("keep parts in bulk case swaps", "перенос деталей при массовой замене корпусов")
+        return tr("keep parts in bulk case and motherboard swaps",
+                  "перенос деталей при массовой замене корпусов и материнских плат")
+    if state in game.OLD_CASES.values():
+        base = game.WITHOUT_CASES[state]
+        old = tr("case transfers only (0.1.4)", "перенос только для корпусов (0.1.4)")
+        return old if base == game.ORIGINAL else label(base) + " + " + old
     if state in game.WITHOUT_CASES:
         return label(game.WITHOUT_CASES[state]) + " + " + label(game.CASES)
     if state == game.POWER:
@@ -171,19 +176,26 @@ def apply(source, request, *, output=None):
 
 def menu(can_restore=False):
     print(tr("Select an action", "Выберите действие"))
-    choices = {i: label(name) for i, name in MENU.items()}
-    if can_restore:
-        choices["4"] = tr("Restore from backup", "Восстановить из резервной копии")
-    for i in sorted(choices):
-        print(f"  {i}. {choices[i]}")
-    print(tr("  0. Cancel", "  0. Отмена"))
+    print(tr("  1. All features", "  1. Всё"))
+    for number, feature in MENU.items():
+        if feature != game.ALL:
+            title = label(feature)
+            print(f"  {number}. {title[:1].upper()}{title[1:]}")
+    restore_label = tr("  6. Restore from backup", "  6. Восстановление из резервной копии")
+    if not can_restore:
+        restore_label += tr(" (unavailable)", " (недоступно)")
+    print(restore_label)
+    print(tr("  7. Exit", "  7. Выход"))
     while True:
         choice = input("> ").strip()
-        if choice in ("", "0"):
+        if choice in ("", "0", "7"):
             return None
-        if choice == "4" and can_restore:
-            return "restore"
-        if choice in MENU:
+        if choice == "6":
+            if can_restore:
+                return "restore"
+            print(tr("Restore requires an in-place backup. Choose another action.",
+                     "Для восстановления нужна резервная копия рядом с игрой. Выберите другое действие."))
+        elif choice in MENU:
             return MENU[choice]
 
 

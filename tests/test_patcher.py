@@ -49,7 +49,7 @@ class FileTests(unittest.TestCase):
               patch.object(patcher, "__file__", str(other.with_name("patcher.py"))),
               patch.object(Path, "cwd", return_value=other.parent)):
             self.assertIn(str(self.source), self.cli("--status"))
-            with patch("builtins.input", return_value="3"):
+            with patch("builtins.input", return_value="1"):
                 self.cli()
             self.assertEqual(self.source.read_bytes(), self.samples["all"])
             self.assertEqual(self.backup.read_bytes(), self.samples["original"])
@@ -82,20 +82,41 @@ class FileTests(unittest.TestCase):
             with patch("builtins.input", return_value=str(number)):
                 self.cli(self.folder, "-o", dest)
             self.assertEqual(dest.read_bytes(), self.samples[mode])
-        with patch("builtins.input", return_value="0"):
+        with patch("builtins.input", return_value="7"):
             self.cli(self.source)
         self.assertFalse(self.output.exists())
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.source.read_bytes(), self.samples["original"])
 
+    def test_flat_menu_and_unavailable_restore(self):
+        for lang, first, last in (("ru", "Всё", "Выход"), ("en", "All features", "Exit")):
+            with patch("builtins.input", side_effect=["6", "7"]):
+                result = self.cli(self.source, "--lang", lang)
+            lines = [line.strip() for line in result.splitlines() if line.startswith("  ")]
+            self.assertEqual([line[:2] for line in lines], [f"{i}." for i in range(1, 8)])
+            self.assertEqual(lines[0], "1. " + first)
+            self.assertEqual(lines[-1], "7. " + last)
+            self.assertIn("FPGA", lines[3])
+            self.assertIn("материнских" if lang == "ru" else "motherboard", lines[4])
+            self.assertFalse(self.backup.exists())
+
+    def test_upgrade_cases_from_014(self):
+        for base, old in game.OLD_CASES.items():
+            self.source.write_bytes(self.samples[old])
+            self.cli(self.source, "--patch", "cases")
+            self.assertEqual(self.source.read_bytes(), self.samples[game.WITH_CASES[base]])
+            self.cli(self.source, "--restore")
+            self.assertEqual(self.source.read_bytes(), self.samples[old])
+            self.backup.unlink()
+
     def test_default_menu_and_restore(self):
-        with patch("builtins.input", return_value="3"):
+        with patch("builtins.input", return_value="1"):
             message = self.cli(self.folder, "--lang", "ru")
         self.assertIn("game.exe.cmts.bak", message)
         self.assertFalse(self.output.exists())
         self.assertEqual(self.source.read_bytes(), self.samples["all"])
         self.assertEqual(self.backup.read_bytes(), self.samples["original"])
-        with patch("builtins.input", return_value="4"):
+        with patch("builtins.input", return_value="6"):
             self.cli(self.source)
         self.assertEqual(self.source.read_bytes(), self.samples["original"])
 
@@ -183,7 +204,7 @@ class FileTests(unittest.TestCase):
         self.backup.write_bytes(self.samples["original"])
         for previous, expected in game.WITH_CASES.items():
             self.source.write_bytes(self.samples[previous])
-            with patch("builtins.input", return_value="6"):
+            with patch("builtins.input", return_value="5"):
                 self.cli(self.source)
             self.assertEqual(self.source.read_bytes(), self.samples[expected])
             with patch.object(patcher, "publish") as write:
@@ -197,7 +218,7 @@ class FileTests(unittest.TestCase):
         self.backup.write_bytes(self.samples["original"])
         for previous, expected in game.WITH_POWER.items():
             self.source.write_bytes(self.samples[previous])
-            with patch("builtins.input", return_value="5"):
+            with patch("builtins.input", return_value="4"):
                 self.cli(self.source)
             self.assertEqual(self.source.read_bytes(), self.samples[expected])
             with patch.object(patcher, "publish", side_effect=AssertionError):

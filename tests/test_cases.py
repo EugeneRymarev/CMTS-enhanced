@@ -50,7 +50,10 @@ class CaseTests(unittest.TestCase):
         arg = cpu.reg_read(reg.UC_X86_REG_RCX)
         if address == 0x167ec0:
             slot = cpu.reg_read(reg.UC_X86_REG_RDX)
-            result = self.get(arg + 0x230, "i") == self.get(slot, "i")
+            kind = self.get(arg + 0x230, "i")[0]
+            result = kind == self.get(slot, "i")[0]
+            if kind in (7, 9, 10):
+                result &= self.get(arg + 0x23c, "i") == self.get(slot + 0x38, "h")
             cpu.reg_write(reg.UC_X86_REG_RAX, int(result))
         elif address == 0xd2c0:
             self.events.append("fetch")
@@ -60,7 +63,7 @@ class CaseTests(unittest.TestCase):
         else:
             self.events.append(("price", self.get(arg + 0x58, "QQ")))
 
-    def invoke(self, offset=0x280, first=None):
+    def invoke(self, offset=0x2a0, first=None):
         self.cpu.reg_write(reg.UC_X86_REG_RCX, first or self.world)
         self.cpu.reg_write(reg.UC_X86_REG_RDX, self.old)
         self.cpu.reg_write(reg.UC_X86_REG_RSP, 0x3ffff8)
@@ -95,7 +98,7 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(self.get(self.old + 0x58), (self.vector,))
 
     def test_empty_valuation_is_temporary(self):
-        self.invoke(0x3e0, self.old)
+        self.invoke(0x420, self.old)
         self.assertEqual(self.events, [("price", (self.vector, self.vector))])
         self.assertEqual(self.get(self.old + 0x60), (self.vector + 16,))
 
@@ -104,3 +107,48 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(self.invoke(), self.new)
         self.assertEqual(self.get(self.old + 0x58), (self.vector,))
         self.assertEqual(self.get(self.new + 0x58), (0,))
+
+    def motherboard(self):
+        for item in (self.old, self.new):
+            self.put(item + 0x630, "ii", 6, 0)
+        parts = [0x270000 + i * 0x1000 for i in range(6)]
+        # Source order differs from the target layout. Two identical GPUs need
+        # distinct PCIe positions and a motherboard SSD needs its own M.2 slot.
+        for item, (kind, gen) in zip(parts, [(9, 3), (8, 0), (7, 3), (8, 0), (10, 2), (9, 3)]):
+            self.put(item + 0x28, "Q", item + 0x400)
+            self.put(item + 0x630, "iiii", kind, 0, 0, gen)
+            self.put(item + 0x20, "d", 0.375)
+        self.put(self.vector, "6Q", *parts)
+        self.put(self.old + 0x58, "QQQ", self.vector, self.vector + 48, self.vector + 48)
+        self.put(self.new + 0x5a8, "Q", self.slots + 6 * 0x88)
+        for n, (kind, gen) in enumerate([(7, 3), (8, 0), (8, 0), (9, 3), (9, 3), (10, 2)]):
+            addr = self.slots + n * 0x88
+            self.put(addr, "5i", kind, 15 + n, 25 + n, 64, 23)
+            self.put(addr + 0x38, "h", gen)
+        return parts
+
+    def test_board_slots_and_wear(self):
+        parts = self.motherboard()
+        self.invoke(0x420, self.old)
+        self.assertEqual(self.events, [("price", (self.vector, self.vector))])
+        self.assertEqual(self.invoke(), self.new)
+        self.assertEqual(self.get(self.old + 0x58), (0,))
+        self.assertEqual(self.get(self.new + 0x58), (self.vector,))
+        self.assertEqual(self.get(self.vector, "6Q"), tuple(parts))
+        for item, n in zip(parts, [3, 1, 0, 2, 5, 4]):
+            self.assertEqual(self.get(item + 0x50, "3h"), (15 + n, 25 + n, n))
+            self.assertEqual(self.get(item + 0x20, "d"), (0.375,))
+
+    def test_board_rejection_is_atomic(self):
+        parts = self.motherboard()
+        for slot, field, value in ((0, 0x38, 4), (4, 0x38, 5), (2, 0, 9), (5, 0, 8)):
+            with self.subTest(slot=slot):
+                address = self.slots + 0x88 * slot + field
+                previous = self.get(address, "h")[0]
+                self.put(address, "h", value)
+                self.assertEqual(self.invoke(), 0)
+                self.assertEqual(self.events, [])
+                self.assertEqual(self.get(self.old + 0x58), (self.vector,))
+                for item in parts:
+                    self.assertEqual(self.get(item + 0x50, "3h"), (0, 0, 0))
+                self.put(address, "h", previous)

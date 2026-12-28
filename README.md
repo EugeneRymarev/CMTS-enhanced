@@ -2,9 +2,9 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.4 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.4/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.4)
+**[Download CMTS-enhanced 0.1.5 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.5/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.5)
 
-An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case transfers individually or install all four. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
+An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers individually or install all four. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
 ![Diagram showing eight shelves and a plant grouped into two garage cells](docs/garage.svg)
 
@@ -20,17 +20,17 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 | Menu | Option | Changes on a clean build |
 | --- | --- | --- |
-| 1 | `--patch text` | Five UI layout fixes from v3 |
-| 2 | `--patch garage` | Stack unworn items and show wear on individual items |
-| 3 | `--patch all` | All four features |
-| 4 | `--restore` | Restore the EXE when a backup exists |
-| 5 | `--patch power` | FPGA and ASIC power buttons in Software and mining |
-| 6 | `--patch cases` | Keep components during bulk PC case replacement |
-| 0 | | Exit without writing |
+| 1 | `--patch all` | All four features |
+| 2 | `--patch text` | Five UI layout fixes from v3 |
+| 3 | `--patch garage` | Stack unworn items and show wear on individual items |
+| 4 | `--patch power` | FPGA and ASIC power buttons in Software and mining |
+| 5 | `--patch cases` | Keep components during bulk case or motherboard replacement |
+| 6 | `--restore` | Restore the EXE when a backup exists |
+| 7 | | Exit without writing |
 
-**Updating from 0.1 through 0.1.3?** Close the game and select **6** to add case transfers while keeping the installed features. Select **3** to install the latest versions of all four features. The existing backup is preserved.
+**Upgrading from 0.1 through 0.1.4?** Close the game and select **5** to install transfers or upgrade the 0.1.4 case patch. Select **1** for all four features. Options 2–4 keep the installed transfer revision. The existing backup stays in place.
 
-**Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **4**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
+**Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
 **Upgrading from an earlier copy.** Standard Steam launches need no changes. If you previously set a custom launch option to run `game-ui.exe`, remove that override once and keep your other options. The patcher leaves Steam settings and the old copy untouched.
 
@@ -55,7 +55,7 @@ $game = 'D:\SteamLibrary\steamapps\common\Crypto Miner Tycoon Simulator\game.exe
 .\CMTS-enhanced.exe "$game" --patch all
 ```
 
-`--status` only checks the file. The first patch saves a backup and fixes the layout. The next three add garage stacks, power buttons and case transfers. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
+`--status` only checks the file. The first patch saves a backup and fixes the layout. The next three add garage stacks, power buttons and component transfers. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
 
 Patches are additive. To remove individual features, restore your clean backup first. To make a separate variant, use `-o`.
 
@@ -68,13 +68,23 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.4.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.5.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
 ```
 
 ## What changes
+
+### Bulk motherboard replacement
+
+Open **Replace hardware** in the facility menu and select the old and new motherboard models. Patcher option **5** covers both motherboards and cases. The command-line option remains `--patch cases`.
+
+- Each PC is checked for CPU sockets, RAM generation, GPU slots and any M.2 drives on the board. Each part moves to a distinct compatible slot and keeps its wear.
+- If a single part cannot be placed, the entire PC stays unchanged. For example, a PC with three GPUs is skipped when the target board has only two suitable slots. Other PCs are checked independently.
+- Populated boards in the garage are skipped. If purchases are enabled, the game may buy an empty board. Only the old board counts towards the sale. With selling disabled, it returns to the garage empty.
+
+Placement uses the first available slot without trying every permutation. The limit is 128 directly attached parts. Save to a separate slot before the first batch. Transfers were tested in emulation.
 
 ### Bulk PC case replacement
 
@@ -147,11 +157,11 @@ python -m unittest discover -s tests -v
 
 The integration test checks different patch orders, repeated application and separation of the four features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
 
-To run the optional garage, power and case tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping, wear labels, selective power control and case transfers with synthetic items and need no game files.
+To run the optional garage, power and transfer tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping, wear labels, selective power control and component transfers with synthetic items and need no game files.
 
 ### Building the Windows x64 executable
 
-Version 0.1.4 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.5 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
