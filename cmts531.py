@@ -10,6 +10,7 @@ import cases531
 import tools531
 import legacy018
 import legacy019
+import legacy0110
 
 ORIGINAL = "original"
 TEXT = "text"
@@ -73,8 +74,10 @@ WITH_TOOLS = {
 }
 OLD_TOOLS = {k: k + "-tools-v018" for k in WITH_TOOLS}
 FIXED_TOOLS = {k: k + "-tools-v019" for k in WITH_TOOLS}
+REMAPPED_TOOLS = {k: k + "-tools-v0110" for k in WITH_TOOLS}
 TOOL_VERSIONS = (
-    (10, WITH_TOOLS, tools531.RESULTS),
+    (11, WITH_TOOLS, tools531.RESULTS),
+    (10, REMAPPED_TOOLS, legacy0110.RESULTS),
     (9, FIXED_TOOLS, legacy019.RESULTS),
     (8, OLD_TOOLS, legacy018.RESULTS),
 )

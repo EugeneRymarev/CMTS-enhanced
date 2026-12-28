@@ -13,6 +13,8 @@ The DLL is a temporary build artifact. The packer extracts position-independent 
 
 A fourth adapter passes the keyboard menu event from R14. The extension adds a submenu before the native Back item, using the existing menu map and capture prompt. Both drawing and pointer handling use the same vertical offset. The four-byte preferences header remains compatible with 0.1.8 and 0.1.9. Six additional SDL scancodes store pick, rotate, up, left, down and right. An incomplete or invalid list falls back to the defaults without changing valid enable flags.
 
-The installer keeps the 0.1.8 and 0.1.9 payloads in `legacy018.py` and `legacy019.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.10.
+Three calls to the selection handler route mouse, keyboard and gamepad activation of Restore defaults to the same function. It clears pending actions and held directions, refreshes all six labels and writes the existing preferences format. Other rows use the original handler.
+
+The installer keeps the 0.1.8, 0.1.9 and 0.1.10 payloads in `legacy018.py`, `legacy019.py` and `legacy0110.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.11.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.

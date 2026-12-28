@@ -34,7 +34,7 @@ static int russian(String *s) {
     return c==0xd0 || c==0xd1;
 }
 
-enum { KEY_PAGE=3, MOD_PAGE=0x434d, CAPTURE=0x28, ACTIONS=6 };
+enum { KEY_PAGE=3, MOD_PAGE=0x434d, RESET_KEYS=0x434e, CAPTURE=0x28, ACTIONS=6 };
 static const B defaults[ACTIONS]={20,21,26,4,22,7};
 
 // Use physical SDL scancodes so switching the OS language preserves the keys.
@@ -153,6 +153,8 @@ API P keyboardMenu(P m,int page,int target,String *back,String *empty,P extra) {
         assign(&value,keyName(binding(o,i),tmp));
         ADD_MENU(m,MOD_PAGE,CAPTURE,&title,&value,0);
     }
+    assign(&title,ru?"Сбросить по умолчанию":"Restore defaults");
+    ADD_MENU(m,MOD_PAGE,RESET_KEYS,&title,&value,0);
     assign(&title,chars(back));
     P link=ADD_MENU(m,MOD_PAGE,page,&title,&value,0);
     link[0x318]=1;
@@ -177,6 +179,25 @@ static void displayKey(P row,int sc) {
     assign(&name,keyName(sc,tmp));
     FN(void,0x295d00,P,String*)(row+0x1b8,&name);
     FN(void,0x6b20,String*)(&name);
+}
+
+// Mouse, gamepad and keyboard share the same selection path.
+API B selectMenu(P m,B mouse) {
+    if (INT(m,0x2cc)!=MOD_PAGE || INT(m,0x2d0)!=ACTIONS)
+        return FN(B,0x26feb0,P,B)(m,mouse);
+    if (m[0x260]) return 1;
+    P rows=FN(P,0xf11e0,P,P)(m+0x2d8,m+0x2cc);
+    P list=PTR(rows,0);
+    if (!list || PTR(rows,8)-list<(ACTIONS+2)*8 ||
+        INT(PTR(list,8*ACTIONS),0)!=RESET_KEYS) return 1;
+    Options *o=options();
+    o->pending=o->held=0;
+    for (int i=0;i<ACTIONS;i++) {
+        o->keys[i]=defaults[i];
+        displayKey(PTR(list,8*i),defaults[i]);
+    }
+    preferences(o,1);
+    return 1;
 }
 
 // The native selection routine has set the capture flag and drawn "press a

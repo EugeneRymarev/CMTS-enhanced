@@ -7,6 +7,9 @@ import zlib
 import pefile
 
 SITES = {
+    0x25e23d: (0x26feb0, 'selectMenu'),
+    0x26e449: (0x26feb0, 'selectMenu'),
+    0x26f1cc: (0x26feb0, 'selectMenu'),
     0x26bd15: (0x25d460, 'keyboardMenu'),
     0x26e6e9: (0x265890, 'captureKey'),
     0x25e096: (0x267620, 'keyboardTop'),

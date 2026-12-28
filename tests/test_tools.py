@@ -226,8 +226,9 @@ class ControlsTests(unittest.TestCase):
         self.menu, self.vec = 0x7a0000, 0x7b0000
         self.labels = {}
         self.put(self.menu+0x2cc, 'I', 0x434d)
-        self.put(self.vec, 'QQ', self.vec+64, self.vec+112)
-        for i in range(6):
+        self.put(self.vec, 'QQ', self.vec+64, self.vec+128)
+        self.put(0x7c0000+6*0x400, 'I', 0x434e)
+        for i in range(8):
             self.put(self.vec+64+8*i, 'Q', 0x7c0000+i*0x400)
 
         def update():
@@ -279,6 +280,30 @@ class ControlsTests(unittest.TestCase):
             self.key(sc, up=True)
             self.assertEqual(self.get(self.opt+3, 'B'), 0)
 
+    def test_restore_defaults(self):
+        self.setup_keyboard()
+        self.mock_preferences()
+        self.put(self.opt+1, 'B', 5)
+        for site, mouse in ((0x25e23d, 1), (0x26e449, 0), (0x26f1cc, 0)):
+            for i, scan in enumerate((8, 9, 82, 80, 81, 79)):
+                self.capture(i, scan)
+            self.put(self.menu+0x2d0, 'I', 6)
+            self.put(self.opt+2, 'BB', 3, 15)
+            self.run_hook(site, self.menu, mouse)
+            self.assertEqual(self.labels, dict(enumerate('QRWASD')))
+            self.assertEqual(self.get(self.opt+2, 'H'), 0)
+            self.assertEqual(self.saved, struct.pack('<I6B', 0x434d5405, 20, 21, 26, 4, 22, 7))
+            self.cpu.mem_write(self.opt, bytes(80))
+            self.assertEqual(self.key(26), 0)
+            self.key(26, up=True)
+            self.assertEqual(self.get(self.opt+1, 'B'), 5)
+        called = []
+        self.stub(0x26feb0, lambda: called.append(self.r('RCX')))
+        for page, row in ((3, 6), (0x434d, 0), (0x434d, 7)):
+            self.put(self.menu+0x2cc, 'II', page, row)
+            self.run_hook(0x25e23d, self.menu, 1)
+        self.assertEqual(called, [self.menu]*3)
+
     def test_capture_swap_cancel_repeat_and_vanilla_page(self):
         self.setup_keyboard()
         self.mock_preferences()
@@ -325,10 +350,11 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(items[0][:3], (3, 0x434d, 'CMTS-enhanced >'))
         self.assertEqual([i[3] for i in items[1:7]], list('QRWASD'))
         self.assertIn('Пипетка', items[1][2])
+        self.assertEqual(items[7][:3], (0x434d, 0x434e, 'Сбросить по умолчанию'))
         self.assertEqual(items[-2][:2], (0x434d, 3))
         self.assertEqual(items[-1][:2], (3, 2))
         self.assertEqual(self.run_hook(0x25f027, self.menu), self.run_hook(0x25e096, self.menu))
-        self.assertLessEqual(self.run_hook(0x25f027, self.menu)+6*40, 460)
+        self.assertLessEqual(self.run_hook(0x25f027, self.menu)+8*40, 460)
 
     def test_options_render_toggle_save_and_load(self):
         settings = self.w+0x45f8
