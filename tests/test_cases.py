@@ -36,7 +36,7 @@ class CaseTests(unittest.TestCase):
         self.put(self.old + 0xd8, "d", 0.85)
         self.events = []
         self.destination = self.new
-        for addr in (0x167ec0, 0xd2c0, 0x1950c0, 0x19e260):
+        for addr in (0x167ec0, 0xd2c0, 0x1950c0, 0x19e260, 0x1a1880, 0xf1cf0):
             self.cpu.mem_write(addr, b"\xc3")
             self.cpu.hook_add(unicorn.UC_HOOK_CODE, self.native, begin=addr, end=addr)
 
@@ -53,8 +53,20 @@ class CaseTests(unittest.TestCase):
             kind = self.get(arg + 0x230, "i")[0]
             result = kind == self.get(slot, "i")[0]
             if kind in (7, 9, 10):
-                result &= self.get(arg + 0x23c, "i") == self.get(slot + 0x38, "h")
+                gen = self.get(arg + 0x23c, "i")[0]
+                result &= (kind == 7 and gen == 0) or gen == self.get(slot + 0x38, "h")[0]
             cpu.reg_write(reg.UC_X86_REG_RAX, int(result))
+        elif address == 0x1a1880:
+            self.events.append(("reset", arg))
+        elif address == 0xf1cf0:
+            self.assertEqual(arg, self.world + 0x7f8)
+            self.assertEqual(cpu.reg_read(reg.UC_X86_REG_R8), 1)
+            item = cpu.reg_read(reg.UC_X86_REG_RDX)
+            self.assertNotIn(item, self.children(self.old))
+            self.events.append(("garage", item))
+            for r in (reg.UC_X86_REG_RAX, reg.UC_X86_REG_RCX, reg.UC_X86_REG_RDX,
+                      reg.UC_X86_REG_R8, reg.UC_X86_REG_R9, reg.UC_X86_REG_R10, reg.UC_X86_REG_R11):
+                cpu.reg_write(r, 0xdeadbeef)
         elif address == 0xd2c0:
             self.events.append("fetch")
             cpu.reg_write(reg.UC_X86_REG_RAX, self.destination)
@@ -139,16 +151,61 @@ class CaseTests(unittest.TestCase):
             self.assertEqual(self.get(item + 0x50, "3h"), (15 + n, 25 + n, n))
             self.assertEqual(self.get(item + 0x20, "d"), (0.375,))
 
-    def test_board_rejection_is_atomic(self):
+    def children(self, item):
+        start, end = self.get(item + 0x58, "QQ")
+        return [self.get(pos)[0] for pos in range(start, end, 8)]
+
+    def check_split(self, parts, dropped):
+        self.assertEqual(self.invoke(), self.new)
+        self.assertEqual(self.children(self.old), [])
+        self.assertEqual(self.children(self.new), [p for p in parts if p not in dropped])
+        expected = ["fetch", ("jobs", self.vector)]
+        for p in dropped:
+            expected.extend([("reset", p), ("garage", p)])
+        self.assertEqual(self.events, expected)
+        for p in parts:
+            self.assertEqual(self.get(p + 0x20, "d"), (0.375,))
+
+    def test_partial_board_transfer(self):
         parts = self.motherboard()
-        for slot, field, value in ((0, 0x38, 4), (4, 0x38, 5), (2, 0, 9), (5, 0, 8)):
-            with self.subTest(slot=slot):
-                address = self.slots + 0x88 * slot + field
-                previous = self.get(address, "h")[0]
-                self.put(address, "h", value)
-                self.assertEqual(self.invoke(), 0)
-                self.assertEqual(self.events, [])
-                self.assertEqual(self.get(self.old + 0x58), (self.vector,))
-                for item in parts:
-                    self.assertEqual(self.get(item + 0x50, "3h"), (0, 0, 0))
-                self.put(address, "h", previous)
+        self.put(self.slots + 0x38, "h", 4)  # CPU socket changed
+        self.put(self.slots + 2 * 0x88, "i", 7)  # only one GPU fits
+        self.put(self.slots + 4 * 0x88 + 0x38, "h", 5)  # one DDR3 socket left
+        self.check_split(parts, [parts[2], parts[3], parts[5]])
+        for p, n in zip(self.children(self.new), [3, 1, 5]):
+            self.assertEqual(self.get(p + 0x50, "3h"), (15 + n, 25 + n, n))
+
+    def test_all_parts_returned(self):
+        parts = self.motherboard()
+        self.put(self.new + 0x5a8, "Q", self.slots)
+        self.check_split(parts, parts)
+
+    def test_missing_m2(self):
+        parts = self.motherboard()
+        self.put(self.new + 0x5a8, "Q", self.slots + 5 * 0x88)
+        self.check_split(parts, [parts[4]])
+
+    def test_reassign_universal_cpu(self):
+        parts = self.motherboard()
+        self.put(parts[0] + 0x630, "iiii", 7, 0, 0, 0)
+        self.put(self.slots + 4 * 0x88, "i", 7)
+        self.put(self.slots + 4 * 0x88 + 0x38, "h", 4)
+        self.check_split(parts, [])
+        self.assertEqual(self.get(parts[0] + 0x54, "h"), (4,))
+        self.assertEqual(self.get(parts[2] + 0x54, "h"), (0,))
+
+    def test_no_detach_on_failed_purchase(self):
+        parts = self.motherboard()
+        self.put(self.new + 0x5a8, "Q", self.slots)
+        self.destination = 0
+        self.assertEqual(self.invoke(), 0)
+        self.assertEqual(self.events, ["fetch"])
+        self.assertEqual(self.children(self.old), parts)
+        self.assertEqual(self.children(self.new), [])
+
+    def test_occupied_board_skipped(self):
+        parts = self.motherboard()
+        self.put(self.new + 0x60, "Q", 8)
+        self.assertEqual(self.invoke(), 0)
+        self.assertEqual(self.children(self.old), parts)
+        self.assertFalse(self.events)

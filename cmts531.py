@@ -48,11 +48,17 @@ WITH_CASES = {
     key: ALL if key == PREVIOUS else CASES if key == ORIGINAL else key + "-cases"
     for key in SHA256
 }
-# Keep the 0.1.4 case-only version when the request is unrelated to transfers.
+# Preserve earlier transfer rules when adding unrelated features.
 OLD_CASES = {k: k + "-cases-v014" for k in WITH_CASES}
-WITHOUT_CASES = {v: k for mapping in (WITH_CASES, OLD_CASES) for k, v in mapping.items()}
-SHA256.update({OLD_CASES[k]: result[0] for k, result in cases531.OLD_RESULTS.items()})
-SHA256.update({WITH_CASES[k]: result[0] for k, result in cases531.RESULTS.items()})
+STRICT_CASES = {k: k + "-cases-v015" for k in WITH_CASES}
+TRANSFER_VERSIONS = (
+    (16, WITH_CASES, cases531.RESULTS),
+    (15, STRICT_CASES, cases531.RESULTS_015),
+    (14, OLD_CASES, cases531.OLD_RESULTS),
+)
+WITHOUT_CASES = {v: k for _, mapping, _ in TRANSFER_VERSIONS for k, v in mapping.items()}
+for _, mapping, catalog in TRANSFER_VERSIONS:
+    SHA256.update({mapping[k]: result[0] for k, result in catalog.items()})
 
 # PE checksum of each deterministic result. A changed byte fails SHA-256 verification.
 CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, UI: 0x42876F}
@@ -89,9 +95,10 @@ def combine(*states):
     base = _combine_ui(*(base_state(s) for s in states))
     if any(WITHOUT_CASES.get(s, s) in WITHOUT_POWER for s in states):
         base = WITH_POWER[base]
-    if any(s in WITH_CASES.values() for s in states):
-        return WITH_CASES[base]
-    return OLD_CASES[base] if any(s in WITHOUT_CASES for s in states) else base
+    for _, mapping, _ in TRANSFER_VERSIONS:
+        if any(s in mapping.values() for s in states):
+            return mapping[base]
+    return base
 
 
 def _combine_ui(*states):
@@ -173,9 +180,10 @@ def build_target(data, target):
     if identify(buf) != target:
         raise ValueError("Output verification failed")
     if requested in WITHOUT_CASES:
-        legacy = requested == OLD_CASES[target]
-        catalog = cases531.OLD_RESULTS if legacy else cases531.RESULTS
-        buf = cases531.add(buf, catalog[target][1], legacy=legacy)
+        revision, _, catalog = next(
+            entry for entry in TRANSFER_VERSIONS if entry[1][target] == requested
+        )
+        buf = cases531.add(buf, catalog[target][1], revision=revision)
         if identify(buf) != requested:
             raise ValueError("Case transfer verification failed")
     return bytes(buf)

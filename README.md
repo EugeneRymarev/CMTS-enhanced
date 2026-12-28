@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.5 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.5/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.5)
+**[Download CMTS-enhanced 0.1.6 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.6/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.6)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers individually or install all four. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
@@ -28,7 +28,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1 through 0.1.4?** Close the game and select **5** to install transfers or upgrade the 0.1.4 case patch. Select **1** for all four features. Options 2–4 keep the installed transfer revision. The existing backup stays in place.
+**Upgrading from 0.1 through 0.1.5?** Close the game and select **5** to install transfers or upgrade the 0.1.4 or 0.1.5 transfer patch. Select **1** for all four features. Options 2–4 keep the installed transfer revision. The existing backup stays in place.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -68,7 +68,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.5.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.6.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
@@ -80,11 +80,13 @@ python .\patcher.py --lang en
 
 Open **Replace hardware** in the facility menu and select the old and new motherboard models. Patcher option **5** covers both motherboards and cases. The command-line option remains `--patch cases`.
 
-- Each PC is checked for CPU sockets, RAM generation, GPU slots and any M.2 drives on the board. Each part moves to a distinct compatible slot and keeps its wear.
-- If a single part cannot be placed, the entire PC stays unchanged. For example, a PC with three GPUs is skipped when the target board has only two suitable slots. Other PCs are checked independently.
-- Populated boards in the garage are skipped. If purchases are enabled, the game may buy an empty board. Only the old board counts towards the sale. With selling disabled, it returns to the garage empty.
+- The game checks CPU sockets, memory generation, GPU slots and M.2 drives. Compatible parts move to the new board. Incompatible parts and those without a free slot go to the garage and appear in Recent items.
+- The patch matches as many parts as possible, giving priority to earlier items on the old board when choices are equivalent. Wear is preserved. Returned parts use the game's normal mining reset for garage storage.
+- Only the empty old board is sold. With selling disabled, it also goes to the garage. Populated boards in the garage are skipped. If the game cannot find or buy an empty board, the PC stays unchanged.
 
-Placement uses the first available slot without trying every permutation. The limit is 128 directly attached parts. Save to a separate slot before the first batch. Transfers were tested in emulation.
+**Example.** The old board has three GPUs and DDR3 RAM. The new board has two GPU slots and takes DDR4. Two GPUs stay in the PC. The third GPU and the DDR3 modules go to the garage.
+
+**Important.** Replacement still proceeds if nothing fits. All parts go to the garage and the new board is empty. Check the build before powering it on. The limit is 128 directly attached parts per board. Save to a separate slot before the first batch. Transfers were tested in emulation.
 
 ### Bulk PC case replacement
 
@@ -161,7 +163,7 @@ To run the optional garage, power and transfer tests, install `unicorn==2.1.4` w
 
 ### Building the Windows x64 executable
 
-Version 0.1.5 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.6 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
