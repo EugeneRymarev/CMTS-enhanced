@@ -1,0 +1,218 @@
+"""Execute the x64 hooks in isolation, with synthetic game objects and SDL."""
+import struct
+import unittest
+
+import tools531
+
+try:
+    import unicorn
+    from unicorn import x86_const as reg
+except ImportError:
+    unicorn = None
+
+
+@unittest.skipIf(unicorn is None, "Optional controls tests require Unicorn")
+class ControlsTests(unittest.TestCase):
+    def setUp(self):
+        self.cpu = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_64)
+        self.cpu.mem_map(0, 0x900000)
+        self.w, self.ev, self.opt = 0x700000, 0x720000, 0x436500
+        self.obj, self.src, self.dst = 0x730000, 0x740000, 0x750000
+        self.put(self.w + 0x30, 'Q', 0x760000)
+        self.put(self.opt, 'BB', 1, 7)
+        self.cpu.mem_write(0x580000, tools531.CODE)
+        self.put(0x580000 + tools531.BIAS, 'I', 0x57f000)
+        self.stub(0xfbd50, lambda: 0)
+        self.stub(0x28dc10, lambda: 42)
+        self.stub(0x1cc300, lambda: 1)
+        self.stub(0x2b300, lambda: self.r('R8'))
+        self.stub(0x24fe0, lambda: 0)
+        self.stub(0x6f40, self.assign)
+        self.heap = 0x800000
+
+    def put(self, a, fmt, *v):
+        self.cpu.mem_write(a, struct.pack('<' + fmt, *v))
+
+    def get(self, a, fmt='Q'):
+        return struct.unpack('<' + fmt, self.cpu.mem_read(a, struct.calcsize('<' + fmt)))[0]
+
+    def r(self, name, v=None):
+        n = getattr(reg, 'UC_X86_REG_' + name)
+        if v is None:
+            return self.cpu.reg_read(n)
+        self.cpu.reg_write(n, v)
+
+    def stub(self, address, fun):
+        self.cpu.mem_write(address, b'\xc3')
+
+        def call(*_):
+            result = fun()
+            if result is not None:
+                self.r('RAX', result)
+        self.cpu.hook_add(unicorn.UC_HOOK_CODE, call, begin=address, end=address)
+
+    def assign(self):
+        dst, text, n = self.r('RCX'), self.r('RDX'), self.r('R8')
+        self.heap += 256
+        self.cpu.mem_write(self.heap, bytes(self.cpu.mem_read(text, n + 1)))
+        self.put(dst, 'QQQQ', self.heap, 0, n, 255)
+        return dst
+
+    def run_hook(self, site, *args):
+        self.r('RSP', 0x6ffff8)
+        self.put(0x6ffff8, 'Q', 0x600000)
+        for name, arg in zip(('RCX', 'RDX', 'R8', 'R9'), args):
+            self.r(name, arg)
+        for i, arg in enumerate(args[4:]):
+            self.put(0x700020 + 8*i, 'Q', arg)
+        self.cpu.emu_start(0x580000 + tools531.CALLS[site][1], 0x600000, count=20000)
+        self.assertEqual(self.r('RIP'), 0x600000)
+        return self.r('EAX')
+
+    def key(self, scan, up=False, repeat=0):
+        self.r('RDI' if up else 'RBP', self.ev)
+        self.put(self.ev + 13, 'BxxI', repeat, scan)
+        return self.run_hook(0x28e40e if up else 0x28e32a, self.w-0x30, 999)
+
+    def test_disabled_repeat_text_modal_and_rotate(self):
+        self.put(self.opt+1, 'B', 0)
+        self.assertEqual(self.key(20), 42)
+        self.put(self.opt+1, 'B', 7)
+        self.put(self.w+0x1058, 'B', 1)
+        self.assertEqual(self.key(20), 42)
+        self.put(self.w+0x1058, 'B', 0)
+        self.key(20, repeat=1)
+        self.assertEqual(self.get(self.opt+2, 'B'), 0)
+        self.key(20)
+        self.assertEqual(self.get(self.opt+2, 'B'), 1)
+        self.run_hook(0x69fdc, self.w, self.ev, 0)
+        self.assertEqual(self.get(self.opt+2, 'B'), 0)
+        self.key(21)
+        self.put(self.w+0xeb8, 'Q', self.obj)
+        self.assertEqual(self.run_hook(0x257f5, self.w, self.src, 0), 2)
+        self.assertEqual(self.run_hook(0x257f5, self.w, self.src, 0), 0)
+
+    def test_movement(self):
+        for scan, dx, dy in [(26, 0, 1), (7, 1, 1), (22, 1, 0), (4, 0, 0)]:
+            self.key(scan)
+            self.run_hook(0xe4962, 0, self.ev+48)
+            self.assertEqual((self.get(self.ev+48, 'i'), self.get(self.ev+52, 'i')), (dx, dy))
+        for scan in (26, 7, 22, 4):
+            self.key(scan, up=True)
+        self.assertEqual(self.get(self.opt+3, 'B'), 0)
+
+    def test_garage_before_one_paid_purchase(self):
+        held, shop, box, template = self.w+0xeb8, 0x77a000, 0x77b000, 0x77c000
+        stock = [1234]
+        self.put(self.src+0x198, 'Q', self.obj)
+        self.put(self.obj+0x28, 'Q', self.obj+0x400)
+        self.put(self.w+0x420, 'Q', shop)
+        self.put(shop+8, 'Q', box)
+        self.put(box+0x28, 'QQ', box+64, box+72)
+        self.put(box+64, 'Q', template)
+        self.put(template+0x28, 'Q', self.obj+0x400)
+        cash = [49]
+        costs = []
+
+        def grab():
+            self.assertEqual(self.r('RDX'), self.obj)
+            self.put(held, 'Q', stock.pop() if stock else 0)
+            return self.get(held)
+
+        def number(n):
+            self.r('XMM0', int.from_bytes(struct.pack('<d', n), 'little'))
+
+        self.stub(0xb86a0, grab)
+        self.stub(0x19e160, lambda: number(25))
+        self.stub(0x1b99c0, lambda: number(50))
+        self.stub(0x1b9bf0, lambda: number(cash[0]))
+        self.stub(0x2ebdbc, lambda: 0x77d000)
+        self.stub(0xba10, lambda: self.assertEqual(self.r('RDX'), template))
+        self.stub(0x1a12d0, lambda: None)
+        self.stub(0xf1cf0, lambda: stock.append(self.r('RDX')))
+        self.stub(0xaef40, lambda: costs.append(self.r('XMM1') & ((1 << 64)-1)))
+        self.stub(0x29cb20, lambda: None)
+        for expected in (1234, 0, 0x77d000):
+            self.put(held, 'Q', 0)
+            self.key(20)
+            self.run_hook(0x257f5, self.w, self.src, 0)
+            self.assertEqual(self.get(held), expected)
+            if not expected:
+                cash[0] = 50
+        self.assertEqual(costs, [int.from_bytes(struct.pack('<d', -50), 'little')])
+
+    def test_staff_selection_and_founder(self):
+        menu, item, fn, vec = self.w+0xfb8, 0x770000, 0x771000, 0x772000
+        self.put(self.w+0x360, 'QQ', vec, vec+16)
+        self.put(vec, 'QQ', self.src, self.dst)
+        self.put(self.src+0x180, 'QQ', vec+16, vec+40)
+        self.put(vec+16, 'QQQ', 0x781000, 0x782000, 0x783000)
+        self.put(0x781000, 'I', 1)
+        self.put(0x783000, 'I', 3)
+        self.put(item+0x100, 'Q', fn)
+        self.put(fn, 'QQ', 0x352e38, self.src)
+        self.put(menu, 'QQ', 0x790000, 0x790000)
+        moved = []
+
+        def append():
+            entry = self.get(menu+8)
+            self.cpu.mem_write(entry, bytes(self.cpu.mem_read(item, 0x168)))
+            self.put(menu+8, 'Q', entry+0x168)
+
+        def choose():
+            self.put(menu+8, 'Q', self.get(menu)+0x168)
+            self.put(fn, 'QQQ', 0x352cb0, self.dst, self.r('RDX'))
+
+        self.stub(0x1ba7a0, lambda: self.src)
+        self.stub(0xaed70, append)
+        self.stub(0x21070, lambda: self.get(menu)+0x168*self.r('EDX'))
+        self.stub(0xcb110, choose)
+        self.stub(0xae320, lambda: moved.append((self.get(self.r('RCX')+8), self.get(self.r('RCX')+16))))
+        self.stub(0x1e7b0, lambda: 1)
+        self.run_hook(0xcaf1c, menu, item)
+        self.assertEqual(self.get(menu+8), self.get(menu)+2*0x168)
+        self.assertEqual(self.run_hook(0x2ad14, menu, 0), self.get(menu))
+        self.assertEqual(self.run_hook(0x2ad14, menu, 1), 0)
+        self.assertEqual(moved, [])
+        self.assertEqual(self.run_hook(0x2ad14, menu, 0), 0)
+        self.assertEqual(moved, [(self.dst, 0x783000), (self.dst, 0x781000)])
+
+    def test_options_render_toggle_save_and_load(self):
+        stream, saved, settings = 0x790000, 0x790100, self.w+0x45f8
+        self.put(settings+0xd8, 'I', 1)
+        self.put(settings+0x10, 'Q', 0x760000)
+        self.put(self.opt, 'BB', 0, 0)
+        self.cpu.mem_write(0x791000, b'C:\\mock\\\0')
+        for iat, result in [(0x33e4e8, 0x791000), (0x33e518, 0),
+                            (0x33e4b8, stream), (0x33e508, 0)]:
+            self.put(iat, 'Q', iat+0x10000)
+            self.stub(iat+0x10000, lambda result=result: result)
+        self.put(stream+16, 'QQ', 0x792000, 0x792010)
+        self.stub(0x792000, lambda: self.put(self.r('RDX'), 'I', self.get(saved, 'I')) or 1)
+        self.stub(0x792010, lambda: self.put(saved, 'I', self.get(self.r('RDX'), 'I')) or 1)
+        self.stub(0x29c9b0, lambda: 0)
+        self.stub(0x2984c0, lambda: 123)
+        self.stub(0x294bf0, lambda: 234)
+        self.stub(0x6b20, lambda: 0)
+        self.stub(0x3c0d0, lambda: 0)
+        checked = []
+
+        def row():
+            y = self.r('R9')
+            self.put(y, 'I', self.get(y, 'I')+23)
+            checked.append(self.get(self.r('RSP')+48, 'B'))
+            return 1
+
+        self.stub(0x70e0, row)
+        self.put(self.ev, 'I', 80)
+        self.run_hook(0xf963d, 0, settings+0x20, 20, self.ev, 250, 1, 0, 0, 0)
+        self.assertEqual(checked, [1, 0, 0, 0])
+        self.assertEqual(self.get(self.ev, 'I'), 172)
+        for y, mask in [(103, 1), (128, 3), (150, 7), (107, 6)]:
+            self.put(self.ev, 'ii', 21, y)
+            self.run_hook(0x25434, self.w, self.ev, 1)
+            self.assertEqual(self.get(saved, 'I'), 0x434d5400 | mask)
+        self.put(self.opt, 'BB', 0, 0)
+        self.key(20)
+        self.assertEqual(self.get(self.opt+1, 'B'), 6)
+        self.assertEqual(self.get(self.opt+2, 'B'), 0)

@@ -2,9 +2,9 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.7 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.7/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.7)
+**[Download CMTS-enhanced 0.1.8 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.8/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.8)
 
-An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers individually or install all four. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
+An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls and staff transfers. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
 ![Diagram showing eight shelves and a plant grouped into two garage cells](docs/garage.svg)
 
@@ -20,7 +20,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 | Menu | Option | Changes on a clean build |
 | --- | --- | --- |
-| 1 | `--patch all` | All four features |
+| 1 | `--patch all` | All features including controls and staff transfers |
 | 2 | `--patch text` | Five UI layout fixes from v3 |
 | 3 | `--patch garage` | Stack unworn items and show wear on individual items |
 | 4 | `--patch power` | FPGA and ASIC power buttons in Software and mining |
@@ -28,7 +28,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1 through 0.1.6?** Close the game and select **5** to install transfers or upgrade the 0.1.4–0.1.6 transfer patch. Select **1** for all four features. Options 2–4 keep the installed transfer revision. The existing backup stays in place.
+**Upgrading from 0.1–0.1.7?** Close the game and choose **1** for all current features. To add only the new controls and staff transfers, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -36,7 +36,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 ## Command line
 
-For the default Steam folder, omit the path. The first command only checks the detected file. The second installs all four features.
+For the default Steam folder, omit the path. The first command only checks the detected file. The second installs all features.
 
 ```powershell
 .\CMTS-enhanced.exe --status
@@ -52,10 +52,11 @@ $game = 'D:\SteamLibrary\steamapps\common\Crypto Miner Tycoon Simulator\game.exe
 .\CMTS-enhanced.exe "$game" --patch garage
 .\CMTS-enhanced.exe "$game" --patch power
 .\CMTS-enhanced.exe "$game" --patch cases
+.\CMTS-enhanced.exe "$game" --patch tools
 .\CMTS-enhanced.exe "$game" --patch all
 ```
 
-`--status` only checks the file. The first patch saves a backup and fixes the layout. The next three add garage stacks, power buttons and component transfers. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
+`--status` only checks the file. The first patch saves a backup and fixes the layout. The next four add garage stacks, power buttons, component transfers and the new tools. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
 
 Patches are additive. To remove individual features, restore your clean backup first. To make a separate variant, use `-o`.
 
@@ -68,13 +69,29 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.7.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py` and `cases531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.8.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py`, `cases531.py` and `tools531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
 ```
 
 ## What changes
+
+### Keyboard controls and staff transfers
+
+Open game settings after installation. The three checkboxes below auto-pause default to off. They use physical key positions across keyboard layouts.
+
+| Checkbox | Action |
+| --- | --- |
+| Q  Pick or buy | With empty hands, point at a placed item and press Q. Pick up a matching item from the garage or **immediately buy one with in-game money** if none is available. |
+| R  Rotate | While placing an item on the map, trigger the regular right-click action. |
+| WASD  Pan map | Hold the keys to move the camera, including diagonally. |
+
+For example, if the garage holds two matching air conditioners, place those two with Q first. The next press buys one at the shop price. Cancelling placement keeps the purchase in the garage. Q leaves the shopping cart alone and requires sufficient funds and an available standalone model. It does not clone the contents of an installed PC.
+
+Open the source facility’s context menu, choose **Move all staff** and select a different facility. Choosing the destination immediately transfers the employees. The founder stays behind. The option is hidden if there are no employees or no other available facilities. You can still relocate individuals as usual.
+
+Preferences live in `%APPDATA%\CMTS\CMTS-enhanced\controls.bin`, separate from game saves. Consider testing in a spare save slot first. Restoring the EXE leaves saved purchases and transfers in place.
 
 ### Bulk motherboard replacement
 
@@ -140,7 +157,7 @@ In a second inventory after dismantling, 20 of 22 air conditioners had zero wear
 
 ## Compatibility and troubleshooting
 
-- **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py) and [cases531.py](cases531.py).
+- **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py), [cases531.py](cases531.py) and [tools531.py](tools531.py).
 - **Earlier patches.** The patcher recognizes v3 (text), v4 and both v5 garage variants shipped with 0.1 and 0.1.1. Requesting `text` keeps the installed garage version. Use `garage` or `all` to update it.
 - **Unsupported or modified build.** Stop and check the path. Unknown inputs, outputs and backups are rejected. There is no force option. After a game update, check the new executable with `--status` before applying any fixes.
 - **Access denied.** Close the game. Use `-o` with a writable folder if needed, then put the verified copy next to the game assets before launching it. Files with links and unrelated existing outputs are refused.
@@ -148,6 +165,8 @@ In a second inventory after dismantling, 20 of 22 air conditioners had zero wear
 - **Report a problem** in [Issues](https://github.com/EugeneRymarev/CMTS-enhanced/issues) with the game version, language, chosen mode, SHA-256 and reproduction steps. Remove personal paths. Do not attach game binaries or saves.
 
 ## Development
+
+See [controls.c](native/controls.c) for the native source, [tools531.py](tools531.py) for the compiled routines and [test_tools.py](tests/test_tools.py) for Unicorn tests using synthetic game objects and SDL calls.
 
 [patcher.py](patcher.py) handles the menu, file checks, backup and replacement. [cmts531.py](cmts531.py) contains the build-specific edits and annotated x64 instructions. A complete SHA-256 check guards each input and result. The program stages changes in the destination directory and checks the result again after writing.
 
@@ -158,13 +177,13 @@ $env:CMTS_ORIGINAL = $game
 python -m unittest discover -s tests -v
 ```
 
-The integration test checks different patch orders, repeated application and separation of the four features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
+The integration test checks different patch orders, repeated application and separation of the features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
 
 To run the optional garage, power and transfer tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping, wear labels, selective power control and component transfers with synthetic items and need no game files.
 
 ### Building the Windows x64 executable
 
-Version 0.1.7 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.8 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0

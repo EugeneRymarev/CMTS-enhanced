@@ -7,19 +7,22 @@ import hashlib
 import struct
 
 import cases531
+import tools531
 
 ORIGINAL = "original"
 TEXT = "text"
 GARAGE = "garage"
 UI = "ui"
 ALL = "all"
+FULL_017 = "v017"
+TOOLS = "tools"
 POWER = "power"
 CASES = "cases"
 PREVIOUS = "v013"
 LEGACY = "v4"
 OLD_GARAGE = "garage-v5"
 OLD_ALL = "all-v5"
-MODES = (TEXT, GARAGE, ALL, POWER, CASES)
+MODES = (TEXT, GARAGE, ALL, POWER, CASES, TOOLS)
 # Preserve each recognized UI revision when adding just the power controls.
 WITH_POWER = {
     ORIGINAL: POWER, TEXT: "text-power", GARAGE: "garage-power", UI: PREVIOUS,
@@ -45,7 +48,7 @@ SHA256 = {
 }
 # The cases section can be added to any earlier image, including legacy garage builds.
 WITH_CASES = {
-    key: ALL if key == PREVIOUS else CASES if key == ORIGINAL else key + "-cases"
+    key: FULL_017 if key == PREVIOUS else CASES if key == ORIGINAL else key + "-cases"
     for key in SHA256
 }
 # Preserve earlier transfer rules when adding unrelated features.
@@ -61,6 +64,13 @@ TRANSFER_VERSIONS = (
 WITHOUT_CASES = {v: k for _, mapping, _ in TRANSFER_VERSIONS for k, v in mapping.items()}
 for _, mapping, catalog in TRANSFER_VERSIONS:
     SHA256.update({mapping[k]: result[0] for k, result in catalog.items()})
+
+WITH_TOOLS = {
+    k: ALL if k == FULL_017 else TOOLS if k == ORIGINAL else k + "-tools"
+    for k in SHA256
+}
+WITHOUT_TOOLS = {v: k for k, v in WITH_TOOLS.items()}
+SHA256.update({WITH_TOOLS[k]: result[0] for k, result in tools531.RESULTS.items()})
 
 # PE checksum of each deterministic result. A changed byte fails SHA-256 verification.
 CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, UI: 0x42876F}
@@ -88,12 +98,18 @@ def identify(data):
 
 
 def base_state(state):
+    state = WITHOUT_TOOLS.get(state, state)
     state = WITHOUT_CASES.get(state, state)
     return WITHOUT_POWER.get(state, state)
 
 
 def combine(*states):
     """Union of enabled features, retaining an older garage until upgraded."""
+    base = _combine_features(*(WITHOUT_TOOLS.get(s, s) for s in states))
+    return WITH_TOOLS[base] if any(s in WITHOUT_TOOLS for s in states) else base
+
+
+def _combine_features(*states):
     base = _combine_ui(*(base_state(s) for s in states))
     if any(WITHOUT_CASES.get(s, s) in WITHOUT_POWER for s in states):
         base = WITH_POWER[base]
@@ -159,6 +175,13 @@ def build_target(data, target):
         raise ValueError("Unsupported feature combination")
     if current == target:
         return data
+    wanted = target
+    target = WITHOUT_TOOLS.get(target, target)
+    if current in WITHOUT_TOOLS:
+        data = tools531.strip(data)
+        current = WITHOUT_TOOLS[current]
+        if identify(data) != current:
+            raise ValueError("Controls base verification failed")
     if current in WITHOUT_CASES:
         data = cases531.strip(data)
         current = WITHOUT_CASES[current]
@@ -188,6 +211,10 @@ def build_target(data, target):
         buf = cases531.add(buf, catalog[target][1], revision=revision)
         if identify(buf) != requested:
             raise ValueError("Case transfer verification failed")
+    if wanted in WITHOUT_TOOLS:
+        buf = tools531.add(buf, tools531.RESULTS[requested][1])
+        if identify(buf) != wanted:
+            raise ValueError("Controls verification failed")
     return bytes(buf)
 
 

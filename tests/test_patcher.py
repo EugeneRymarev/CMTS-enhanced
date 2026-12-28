@@ -314,7 +314,10 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(game.identify(pair), "ui")
             previous = game.build(pair, "power")
             self.assertEqual(game.identify(previous), "v013")
-            self.assertEqual(game.build(previous, "cases"), images["all"])
+            v017 = game.build(previous, "cases")
+            self.assertEqual(game.identify(v017), "v017")
+            self.assertEqual(game.build(v017, "tools"), images["all"])
+            self.assertEqual(game.build(game.build(previous, "tools"), "cases"), images["all"])
             partial = game.build(images["power"], first)
             self.assertEqual(partial, game.build(images[first], "power"))
             self.assertEqual(game.build(partial, second), previous)
@@ -325,7 +328,7 @@ class BuildTests(unittest.TestCase):
         code = slice(0x400, 0x400 + 0x33C21C)
         def changes(image):
             return {i: b for i, (a, b) in enumerate(zip(data[code], image[code])) if a != b}
-        text, garage, both, power, cases = (changes(images[name]) for name in game.MODES)
+        text, garage, both, power, cases, tools = (changes(images[name]) for name in game.MODES)
         self.assertTrue(text and garage)
         self.assertTrue(text.keys().isdisjoint(garage))
         self.assertTrue(power and power.keys().isdisjoint(text | garage))
@@ -334,8 +337,13 @@ class BuildTests(unittest.TestCase):
         self.assertEqual({i: both[i] for i in text | garage | power}, text | garage | power)
         import cases531
         sites = {i for site in cases531.CALLS for i in range(site - 0x1000, site - 0x1000 + 5)}
+        import tools531
+        self.assertTrue(tools and tools.keys().isdisjoint(text | garage | power | cases))
+        for site in tools531.CALLS:
+            sites.update(range(site - 0x1000, site - 0x1000 + 5))
         self.assertLessEqual(both.keys() - (text | garage | power).keys(), sites)
-        self.assertEqual(cases531.strip(images["all"]), previous)
+        self.assertEqual(tools531.strip(images["tools"]), data)
+        self.assertEqual(cases531.strip(tools531.strip(images["all"])), previous)
         self.assertEqual(source.read_bytes(), data)
 
 

@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -31,6 +31,10 @@ MENU = {"1": game.ALL, "2": game.TEXT, "3": game.GARAGE, "4": game.POWER, "5": g
 
 
 def label(state):
+    if state == game.TOOLS:
+        return tr("keyboard controls and staff transfers", "управление с клавиатуры и перевод сотрудников")
+    if state in game.WITHOUT_TOOLS:
+        return label(game.WITHOUT_TOOLS[state]) + " + " + label(game.TOOLS)
     if state == game.CASES:
         return tr("bulk case and motherboard transfers",
                   "перенос деталей при массовой замене корпусов и материнских плат")
@@ -76,7 +80,7 @@ def read_known(path, optional=False):
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise PatchError(tr("Expected a regular file without links",
                             "Нужен обычный файл без ссылок") + f" — {path}")
-    if info.st_size > game.ORIGINAL_SIZE + 3072 + 0x12000:
+    if info.st_size > game.ORIGINAL_SIZE + 3072 + 0x12000 + 0x16000:
         raise PatchError(tr("Unsupported file size", "Неподдерживаемый размер файла") + f" — {path}")
     data = path.read_bytes()
     if game.identify(data) is None:
@@ -186,6 +190,8 @@ def apply(source, request, *, output=None):
 def menu(can_restore=False):
     print(tr("Select an action", "Выберите действие"))
     print(tr("  1. All features", "  1. Всё"))
+    print(tr("     Includes Q, R, WASD and bulk staff transfers. Use --patch tools for these alone.",
+             "     Включает Q, R, WASD и перевод сотрудников. Отдельная установка через --patch tools."))
     for number, feature in MENU.items():
         if feature != game.ALL:
             title = label(feature)
