@@ -2,9 +2,9 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.2 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.2/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.2)
+**[Download CMTS-enhanced 0.1.3 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.3/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.3)
 
-An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage item stacks or both. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
+An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks and FPGA/ASIC power buttons individually or install all three. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
 ![Diagram showing eight shelves and a plant grouped into two garage cells](docs/garage.svg)
 
@@ -22,11 +22,12 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | --- | --- | --- |
 | 1 | `--patch text` | Five UI layout fixes from v3 |
 | 2 | `--patch garage` | Stack unworn items and show wear on individual items |
-| 3 | `--patch all` | Both features |
+| 3 | `--patch all` | All three features |
 | 4 | `--restore` | Restore the EXE when a backup exists |
+| 5 | `--patch power` | FPGA and ASIC power buttons in Software and mining |
 | 0 | | Exit without writing |
 
-**Updating from 0.1 or 0.1.1?** Close the game and select **2** in the new patcher. Installed text fixes and the existing backup are preserved. Select **3** to install both features.
+**Updating from 0.1 through 0.1.2?** Close the game and select **5** to add the buttons while keeping your installed text and garage versions. Select **3** to install the latest versions of all three features. The existing backup is preserved.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **4**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -34,7 +35,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 ## Command line
 
-For the default Steam folder, omit the path. The first command only checks the detected file. The second applies both fixes.
+For the default Steam folder, omit the path. The first command only checks the detected file. The second installs all three features.
 
 ```powershell
 .\CMTS-enhanced.exe --status
@@ -48,12 +49,13 @@ $game = 'D:\SteamLibrary\steamapps\common\Crypto Miner Tycoon Simulator\game.exe
 .\CMTS-enhanced.exe "$game" --status
 .\CMTS-enhanced.exe "$game" --patch text
 .\CMTS-enhanced.exe "$game" --patch garage
+.\CMTS-enhanced.exe "$game" --patch power
 .\CMTS-enhanced.exe "$game" --patch all
 ```
 
-`--status` only checks the file. The first patch saves a backup and fixes the layout. The next adds garage stacks. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
+`--status` only checks the file. The first patch saves a backup and fixes the layout. The next two add garage stacks and power buttons. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
 
-Patches are additive. To go from both fixes to just one, restore your clean backup first. To make a separate variant, use `-o`.
+Patches are additive. To remove individual features, restore your clean backup first. To make a separate variant, use `-o`.
 
 ```powershell
 .\CMTS-enhanced.exe "$game" --restore
@@ -64,13 +66,24 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.2.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.3.zip), extract it and open PowerShell in the directory containing `patcher.py` and `cmts531.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
 ```
 
 ## What changes
+
+### Powering up FPGA and ASIC miners
+
+Right-click a facility and open **Software and mining**. Each of the two rows has a power button to the left of **Set target**, with the same label and styling as the AC power button.
+
+- Click the **FPGA** row's button to start all eligible idle FPGA miners in that facility, including those in racks.
+- The **ASIC** row's button starts ASIC miners only.
+
+The action is immediate. Running devices stay on, fully worn devices are skipped, and an empty selection does nothing. Mining targets, overclock settings and AC controls stay unchanged.
+
+Use a mouse for the new buttons. The click paths were tested in an emulator with mixed racks containing 504 FPGA and 7 ASIC miners.
 
 ### Text layout
 
@@ -120,13 +133,13 @@ $env:CMTS_ORIGINAL = $game
 python -m unittest discover -s tests -v
 ```
 
-The integration test checks both patch orders, repeated application and separation of the two features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
+The integration test checks different patch orders, repeated application and separation of the three features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
 
-To run the optional garage tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping and wear labels with synthetic items and need no game files.
+To run the optional garage and power tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping, wear labels and selective power control with synthetic items and need no game files.
 
 ### Building the Windows x64 executable
 
-Version 0.1.2 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.3 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0

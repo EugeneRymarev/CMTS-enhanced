@@ -28,7 +28,7 @@ class FileTests(unittest.TestCase):
         self.source.write_bytes(self.samples["original"])
         hashes = {k: hashlib.sha256(v).hexdigest() for k, v in self.samples.items()}
         for mock in (patch.object(game, "SHA256", hashes),
-                     patch.object(game, "build", side_effect=self.fake_build)):
+                     patch.object(game, "build_target", side_effect=self.fake_build)):
             mock.start()
             self.addCleanup(mock.stop)
 
@@ -77,7 +77,7 @@ class FileTests(unittest.TestCase):
                     self.assertIn(str(self.source), self.cli("--status"))
 
     def test_menu(self):
-        for number, mode in enumerate(game.MODES, 1):
+        for number, mode in patcher.MENU.items():
             dest = self.folder / (mode + ".exe")
             with patch("builtins.input", return_value=str(number)):
                 self.cli(self.folder, "-o", dest)
@@ -125,9 +125,9 @@ class FileTests(unittest.TestCase):
                 result = self.cli(self.source, "--patch", first, "--lang", "ru", "-o", self.output)
                 self.assertIn("Уже применено", result)
             self.cli(self.source, "--patch", second, "-o", self.output)
-            self.assertEqual(self.output.read_bytes(), self.samples["all"])
+            self.assertEqual(self.output.read_bytes(), self.samples["ui"])
             with patch.object(patcher, "publish", side_effect=AssertionError):
-                for mode in game.MODES:
+                for mode in ("text", "garage"):
                     self.cli(self.source, "--patch", mode, "-o", self.output)
             self.output.unlink()
         self.assertFalse(self.backup.exists())
@@ -136,10 +136,10 @@ class FileTests(unittest.TestCase):
     def test_backup_once_and_restore(self):
         self.cli(self.source, "--patch", "garage")
         self.cli(self.source, "--patch", "text")
-        self.assertEqual(self.source.read_bytes(), self.samples["all"])
+        self.assertEqual(self.source.read_bytes(), self.samples["ui"])
         self.assertEqual(self.backup.read_bytes(), self.samples["original"])
         with patch.object(patcher, "publish", side_effect=AssertionError):
-            self.cli(self.source, "--patch", "all", "--in-place")
+            self.cli(self.source, "--patch", "garage", "--in-place")
             self.cli(self.source, "--patch", "text")
         self.cli(self.source, "--restore")
         self.assertEqual(self.source.read_bytes(), self.samples["original"])
@@ -153,12 +153,12 @@ class FileTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), self.samples["v4"])
         self.assertFalse(self.backup.exists())
         self.cli(self.source, "--patch", "garage")
-        self.assertEqual(self.source.read_bytes(), self.samples["all"])
+        self.assertEqual(self.source.read_bytes(), self.samples["ui"])
         self.assertEqual(self.backup.read_bytes(), self.samples["v4"])
 
     def test_upgrade_with_original_backup(self):
         self.backup.write_bytes(self.samples["original"])
-        for previous, expected in (("garage-v5", "garage"), ("all-v5", "all")):
+        for previous, expected in (("garage-v5", "garage"), ("all-v5", "ui")):
             self.source.write_bytes(self.samples[previous])
             with patch.object(patcher, "publish", wraps=patcher.publish) as write:
                 self.cli(self.source, "--patch", "garage")
@@ -178,6 +178,21 @@ class FileTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), self.samples["all"])
         self.cli(self.source, "--restore")
         self.assertEqual(self.source.read_bytes(), self.samples["garage-v5"])
+
+    def test_power_upgrade_preserves_existing_features_and_backup(self):
+        self.backup.write_bytes(self.samples["original"])
+        for previous, expected in game.WITH_POWER.items():
+            self.source.write_bytes(self.samples[previous])
+            with patch("builtins.input", return_value="5"):
+                self.cli(self.source)
+            self.assertEqual(self.source.read_bytes(), self.samples[expected])
+            with patch.object(patcher, "publish", side_effect=AssertionError):
+                self.cli(self.source, "--patch", "power")
+            self.cli(self.source, "--patch", "all")
+            self.assertEqual(self.source.read_bytes(), self.samples["all"])
+            self.assertEqual(self.backup.read_bytes(), self.samples["original"])
+            self.cli(self.source, "--restore")
+            self.assertEqual(self.source.read_bytes(), self.samples["original"])
 
     def test_status_and_unknown_files(self):
         self.assertIn("original", self.cli(self.source, "--lang", "en", "--status"))
@@ -204,7 +219,7 @@ class FileTests(unittest.TestCase):
             self.assertEqual(self.backup.read_bytes(), invalid)
 
     def test_locked_file_and_bad_result(self):
-        with patch.object(game, "build", return_value=b"corrupt result"):
+        with patch.object(game, "build_target", return_value=b"corrupt result"):
             self.cli(self.source, "--in-place", "--patch", "all", result=1)
         self.assertFalse(self.backup.exists())
         with patch.object(os, "replace", side_effect=PermissionError("busy")):
@@ -236,16 +251,22 @@ class BuildTests(unittest.TestCase):
             self.assertIs(game.build(image, name), image)
             self.assertIs(game.build(images["all"], name), images["all"])
         for first, second in (("text", "garage"), ("garage", "text")):
-            self.assertEqual(game.build(images[first], second), images["all"])
+            pair = game.build(images[first], second)
+            self.assertEqual(game.identify(pair), "ui")
+            self.assertEqual(game.build(pair, "power"), images["all"])
+            partial = game.build(images["power"], first)
+            self.assertEqual(partial, game.build(images[first], "power"))
+            self.assertEqual(game.build(partial, second), images["all"])
         # Original .text must equal the other feature's output at every
         # changed site. Both together must contain the union of those edits.
         code = slice(0x400, 0x400 + 0x33C21C)
         def changes(image):
             return {i: b for i, (a, b) in enumerate(zip(data[code], image[code])) if a != b}
-        text, garage, both = (changes(images[name]) for name in game.MODES)
+        text, garage, both, power = (changes(images[name]) for name in game.MODES)
         self.assertTrue(text and garage)
         self.assertTrue(text.keys().isdisjoint(garage))
-        self.assertEqual(text | garage, both)
+        self.assertTrue(power and power.keys().isdisjoint(text | garage))
+        self.assertEqual(text | garage | power, both)
         self.assertEqual(source.read_bytes(), data)
 
 

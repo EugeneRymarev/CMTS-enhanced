@@ -9,23 +9,47 @@ import struct
 ORIGINAL = "original"
 TEXT = "text"
 GARAGE = "garage"
+UI = "ui"
 ALL = "all"
+POWER = "power"
 LEGACY = "v4"
 OLD_GARAGE = "garage-v5"
 OLD_ALL = "all-v5"
-MODES = (TEXT, GARAGE, ALL)
+MODES = (TEXT, GARAGE, ALL, POWER)
+# Preserve each recognized UI revision when adding just the power controls.
+WITH_POWER = {
+    ORIGINAL: POWER, TEXT: "text-power", GARAGE: "garage-power", UI: ALL,
+    LEGACY: "v4-power", OLD_GARAGE: "garage-v5-power", OLD_ALL: "all-v5-power",
+}
+WITHOUT_POWER = {v: k for k, v in WITH_POWER.items()}
 
 SHA256 = {
     ORIGINAL: "f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7",
     TEXT: "f54ac68e183022e913b23a16e27c854078a557f4e889a3f694610ad87fcca896",
     GARAGE: "29cd459ca0f2b292c9897c00839ba309a8646a869a7ba3d829bc9841ce57e183",
-    ALL: "6a3b785e6a88ef7531b06972035afb86c5728d192f29da167fa0d04dcc1cedc4",
+    UI: "6a3b785e6a88ef7531b06972035afb86c5728d192f29da167fa0d04dcc1cedc4",
     OLD_GARAGE: "f648f31a5210e6ae2e1a1b71048718781ae2fb0252850bf347fd00b9c31071b3",
     OLD_ALL: "ee349aeaa3e7d9e85e971d24a6bfd1562d37653e8aeb5e41691efedf6b46eb3c",
     LEGACY: "9ea7e02cb2b52f10935488646be8e6dac3d84d1f732936c695f72f849823fe81",
+    WITH_POWER[ORIGINAL]: "1dc93a3906706662b71eed425aee27276d0539a32a7dad097b9bbe9232047e22",
+    WITH_POWER[TEXT]: "ade86c1fcce70d6ac1819e985cda2d26a48864279063fd1c9328fde6048232c2",
+    WITH_POWER[LEGACY]: "71466b21d372a4522093006fe59bd44af165d89e5feeaeb4dc596d7f5b5202f5",
+    WITH_POWER[OLD_GARAGE]: "129f7b218eb7bb920bc014dcc854faaedc1dc3990e5472213a3390fc63d083dd",
+    WITH_POWER[OLD_ALL]: "bbf5aa050ab49d732bd9343784b0f7adc21488404f0a979808383626b51a0dca",
+    WITH_POWER[GARAGE]: "76a3fa400ac844eb04dd05daf8fd34093a006f4d8938ee2789c604bc87b54b4d",
+    WITH_POWER[UI]: "57d83e1f230e7405e24fcfbaf08ff24537839878f63c4d4ae2905e6588535a39",
 }
 # PE checksum of each deterministic result. A changed byte fails SHA-256 verification.
-CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, ALL: 0x42876F}
+CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, UI: 0x42876F}
+POWER_CHECKSUM = {
+    WITH_POWER[ORIGINAL]: 0x42F620,
+    WITH_POWER[TEXT]: 0x42666E,
+    WITH_POWER[LEGACY]: 0x42D823,
+    WITH_POWER[OLD_GARAGE]: 0x4220FF,
+    WITH_POWER[OLD_ALL]: 0x42914C,
+    WITH_POWER[GARAGE]: 0x42E12D,
+    WITH_POWER[UI]: 0x42517B,
+}
 ORIGINAL_SIZE = 0x421200
 LAYOUT = 0x45C000
 GRID = 0x45D000
@@ -40,14 +64,24 @@ def identify(data):
     return next((name for name, known in SHA256.items() if known == digest), None)
 
 
+def base_state(state):
+    return WITHOUT_POWER.get(state, state)
+
+
 def combine(*states):
+    """Union of enabled features, retaining an older garage until upgraded."""
+    base = _combine_ui(*(base_state(s) for s in states))
+    return WITH_POWER[base] if any(s in WITHOUT_POWER for s in states) else base
+
+
+def _combine_ui(*states):
     """Keep the newest requested or installed garage revision and any text fixes."""
     if not states or any(s not in SHA256 for s in states):
         raise ValueError("Unknown state")
-    garage = GARAGE in states or ALL in states
-    text = any(s in (TEXT, ALL, OLD_ALL, LEGACY) for s in states)
+    garage = GARAGE in states or UI in states
+    text = any(s in (TEXT, UI, OLD_ALL, LEGACY) for s in states)
     if garage:
-        return ALL if text else GARAGE
+        return UI if text else GARAGE
     if OLD_GARAGE in states or OLD_ALL in states:
         return OLD_ALL if text else OLD_GARAGE
     if LEGACY in states:
@@ -86,17 +120,37 @@ def build(data, request):
     target = combine(current, request)
     if target == current:
         return data
-    if target == OLD_ALL:
-        # Text alone must leave the installed v5 garage implementation intact.
+    return build_target(data, target)
+
+
+def build_target(data, target):
+    """Assemble a verified union, including features retained from an output."""
+    current = identify(data)
+    if current is None or target not in SHA256 or combine(current, target) != target:
+        raise ValueError("Unsupported feature combination")
+    if current == target:
+        return data
+    ui = base_state(target)
+    if ui == base_state(current):
+        buf = bytearray(data)
+    elif ui == OLD_ALL and base_state(current) == OLD_GARAGE:
         buf = bytearray(data)
         _add_text(buf)
         struct.pack_into("<I", buf, 0x190, 0x42C610)
-        if identify(buf) != OLD_ALL:
-            raise ValueError("Output verification failed")
-        return bytes(buf)
+    elif ui in (TEXT, GARAGE, UI):
+        buf = _build_ui(data, ui)
+    else:
+        raise ValueError("Missing legacy garage input")
+    if target in WITHOUT_POWER:
+        _add_power(buf, target)
+    if identify(buf) != target:
+        raise ValueError("Output verification failed")
+    return bytes(buf)
 
-    text = target in (TEXT, ALL)
-    garage = target in (GARAGE, ALL)
+
+def _build_ui(data, target):
+    text = target in (TEXT, UI)
+    garage = target in (GARAGE, UI)
     # Keep the same code RVAs for every combination. Garage-only leaves the
     # text area zeroed. Rebuild the extension rather than appending it twice.
     raw_size = 2048 if garage else 512
@@ -131,9 +185,33 @@ def build(data, request):
         put(DIGITS, NUMBER_STROKES)
         put(UNWIND, bytes.fromhex("0104010004c20000"))
 
-    if identify(buf) != target:
-        raise ValueError("Output verification failed")
-    return bytes(buf)
+    return buf
+
+
+def _add_power(buf, target):
+    """Add a separate group of controls to the Software and mining screen."""
+    ui = base_state(target)
+    raw_size = 3072
+    buf.extend(bytes(ORIGINAL_SIZE + raw_size - len(buf)))
+    if ui == ORIGINAL:
+        struct.pack_into("<H", buf, 0x13E, 8)
+        struct.pack_into("<I", buf, 0x188, GRID)
+    _section(buf, 0x358, b".layout", POWER_UNWIND + 8 - LAYOUT, LAYOUT,
+             raw_size, ORIGINAL_SIZE, 0x60000020)
+    struct.pack_into("<I", buf, 0x154, 0x33C400 + raw_size)
+    struct.pack_into("<I", buf, 0x190, POWER_CHECKSUM[target])
+    for site, address in POWER_CALLS.items():
+        _call(buf, site, address)
+    # The existing garage badge owns the first additional exception record.
+    size = 0x115C8 if ui in (ORIGINAL, TEXT) else 0x115D4
+    for addr, code, frame in POWER_CODE:
+        pos = ORIGINAL_SIZE + addr - LAYOUT
+        buf[pos:pos + len(code)] = code
+        if frame:
+            struct.pack_into("<III", buf, 0x3FEE00 + size, addr, addr + len(code), POWER_UNWIND)
+            size += 12
+    struct.pack_into("<I", buf, 0x1DC, size)
+    struct.pack_into("<I", buf, 0x2C0, size)
 
 
 # Fixed-width edits. Shorter instructions are padded to the existing boundaries.
@@ -568,4 +646,192 @@ NUMBER_STROKES = bytes.fromhex(
     "0000010102000102010201010003010202040101000000000000000000000000"  # %
     "0104010100000000000000000000000000000000000000000000000000000000"  # .
     "0200010101010101000201010103010102040101000000000000000000000000"  # <
+)
+
+# Only FacilityUI::draw and World::onMouseActionFacilityUI call these helpers.
+# The native AC label, button renderer, hover reset and click sound are reused.
+POWER_CALLS = {0x1D1022: 0x45C800, 0x2C79F: 0x45C900, 0x2DCCF: 0x45C920}
+POWER_UNWIND = 0x45CB20
+
+# Rows 2 and 3 only. Leave the original target and overclock rectangles
+# intact. Hover IDs 6 and 7 are cleared by the native per-frame reset.
+DRAW_POWER = bytes.fromhex(
+    "4883ec68"                # 45C800  sub rsp, 0x68
+    "48894c2440"              # 45C804  mov qword ptr [rsp + 0x40], rcx
+    "4889542448"              # 45C809  mov qword ptr [rsp + 0x48], rdx
+    "4c89442450"              # 45C80E  mov qword ptr [rsp + 0x50], r8
+    "4c894c2458"              # 45C813  mov qword ptr [rsp + 0x58], r9
+    "c744243800000000"        # 45C818  mov dword ptr [rsp + 0x38], 0
+    "8d46fe"                  # 45C820  lea eax, [rsi - 2]
+    "83f801"                  # 45C823  cmp eax, 1
+    "0f87a1000000"            # 45C826  ja 0x45c8cd
+    "4d8b8790010000"          # 45C82C  mov r8, qword ptr [r15 + 0x190]
+    "4d85c0"                  # 45C833  test r8, r8
+    "0f8491000000"            # 45C836  je 0x45c8cd
+    "0f1002"                  # 45C83C  movups xmm0, xmmword ptr [rdx]
+    "0f11442420"              # 45C83F  movups xmmword ptr [rsp + 0x20], xmm0
+    "458b5730"                # 45C844  mov r10d, dword ptr [r15 + 0x30]
+    "418b404c"                # 45C848  mov eax, dword ptr [r8 + 0x4c]
+    "428d0450"                # 45C84C  lea eax, [rax + r10*2]
+    "89442428"                # 45C850  mov dword ptr [rsp + 0x28], eax
+    "4401d0"                  # 45C854  add eax, r10d
+    "29442420"                # 45C857  sub dword ptr [rsp + 0x20], eax
+    "8b4588"                  # 45C85B  mov eax, dword ptr [rbp - 0x78]
+    "034590"                  # 45C85E  add eax, dword ptr [rbp - 0x70]
+    "428d0450"                # 45C861  lea eax, [rax + r10*2]
+    "4d8b9fb0010000"          # 45C865  mov r11, qword ptr [r15 + 0x1b0]
+    "4103434c"                # 45C86C  add eax, dword ptr [r11 + 0x4c]
+    "2b442420"                # 45C870  sub eax, dword ptr [rsp + 0x20]
+    "7e2e"                    # 45C874  jle 0x45c8a4
+    "4d8b5f18"                # 45C876  mov r11, qword ptr [r15 + 0x18]
+    "418b5330"                # 45C87A  mov edx, dword ptr [r11 + 0x30]
+    "458b5f2c"                # 45C87E  mov r11d, dword ptr [r15 + 0x2c]
+    "41c1e302"                # 45C882  shl r11d, 2
+    "4429da"                  # 45C886  sub edx, r11d
+    "458b9fb0020000"          # 45C889  mov r11d, dword ptr [r15 + 0x2b0]
+    "4401d8"                  # 45C890  add eax, r11d
+    "39d0"                    # 45C893  cmp eax, edx
+    "0f4fc2"                  # 45C895  cmovg eax, edx
+    "4439d8"                  # 45C898  cmp eax, r11d
+    "7e07"                    # 45C89B  jle 0x45c8a4
+    "418987b0020000"          # 45C89D  mov dword ptr [r15 + 0x2b0], eax
+    "c644243000"              # 45C8A4  mov byte ptr [rsp + 0x30], 0
+    "4c8d4c2430"              # 45C8A9  lea r9, [rsp + 0x30]
+    "488d542420"              # 45C8AE  lea rdx, [rsp + 0x20]
+    "e8f8c3c0ff"              # 45C8B3  call 0x68cb0
+    "89442438"                # 45C8B8  mov dword ptr [rsp + 0x38], eax
+    "807c243000"              # 45C8BC  cmp byte ptr [rsp + 0x30], 0
+    "740a"                    # 45C8C1  je 0x45c8cd
+    "8d4604"                  # 45C8C3  lea eax, [rsi + 4]
+    "418987c0020000"          # 45C8C6  mov dword ptr [r15 + 0x2c0], eax
+    "488b4c2440"              # 45C8CD  mov rcx, qword ptr [rsp + 0x40]
+    "488b542448"              # 45C8D2  mov rdx, qword ptr [rsp + 0x48]
+    "4c8b442450"              # 45C8D7  mov r8, qword ptr [rsp + 0x50]
+    "4c8b4c2458"              # 45C8DC  mov r9, qword ptr [rsp + 0x58]
+    "e8cac3c0ff"              # 45C8E1  call 0x68cb0
+    "03442438"                # 45C8E6  add eax, dword ptr [rsp + 0x38]
+    "4883c468"                # 45C8EA  add rsp, 0x68
+    "c3"                      # 45C8EE  ret
+)
+
+# Share the localized power tooltip and left-click path with row 5.
+ROUTE_POWER = bytes.fromhex(
+    "8d42fa"                  # 45C900  lea eax, [rdx - 6]
+    "83f801"                  # 45C903  cmp eax, 1
+    "0f87e4a9d7ff"            # 45C906  ja 0x1d72f0
+    "b801000000"              # 45C90C  mov eax, 1
+    "c3"                      # 45C911  ret
+)
+
+# Only intercept AC start task 21 for hover IDs 6 (FPGA) and 7 (ASIC).
+SELECT_POWER = bytes.fromhex(
+    "83fa15"                  # 45C920  cmp edx, 0x15
+    "0f8587d5d7ff"            # 45C923  jne 0x1d9eb0
+    "8b81c0020000"            # 45C929  mov eax, dword ptr [rcx + 0x2c0]
+    "83e806"                  # 45C92F  sub eax, 6
+    "83f801"                  # 45C932  cmp eax, 1
+    "0f8775d5d7ff"            # 45C935  ja 0x1d9eb0
+    "ba16000000"              # 45C93B  mov edx, 0x16
+    "29c2"                    # 45C940  sub edx, eax
+    "eb0c"                    # 45C942  jmp 0x45c950
+)
+
+# Iterate the validated facility. Recompute each changed root once, then
+# wake waiting workers and refresh the summary once per click.
+START_GROUP = bytes.fromhex(
+    "4883ec68"                # 45C950  sub rsp, 0x68
+    "48894c2420"              # 45C954  mov qword ptr [rsp + 0x20], rcx
+    "89542428"                # 45C959  mov dword ptr [rsp + 0x28], edx
+    "488b81b8010000"          # 45C95D  mov rax, qword ptr [rcx + 0x1b8]
+    "4885c0"                  # 45C964  test rax, rax
+    "0f8487000000"            # 45C967  je 0x45c9f4
+    "4889442430"              # 45C96D  mov qword ptr [rsp + 0x30], rax
+    "488b9048010000"          # 45C972  mov rdx, qword ptr [rax + 0x148]
+    "4889542438"              # 45C979  mov qword ptr [rsp + 0x38], rdx
+    "488b9050010000"          # 45C97E  mov rdx, qword ptr [rax + 0x150]
+    "4889542440"              # 45C985  mov qword ptr [rsp + 0x40], rdx
+    "c644244800"              # 45C98A  mov byte ptr [rsp + 0x48], 0
+    "488b442438"              # 45C98F  mov rax, qword ptr [rsp + 0x38]
+    "483b442440"              # 45C994  cmp rax, qword ptr [rsp + 0x40]
+    "7337"                    # 45C999  jae 0x45c9d2
+    "488b08"                  # 45C99B  mov rcx, qword ptr [rax]
+    "48894c2450"              # 45C99E  mov qword ptr [rsp + 0x50], rcx
+    "488344243808"            # 45C9A3  add qword ptr [rsp + 0x38], 8
+    "8b542428"                # 45C9A9  mov edx, dword ptr [rsp + 0x28]
+    "e88e000000"              # 45C9AD  call 0x45ca40
+    "84c0"                    # 45C9B2  test al, al
+    "74d9"                    # 45C9B4  je 0x45c98f
+    "c644244801"              # 45C9B6  mov byte ptr [rsp + 0x48], 1
+    "488b4c2430"              # 45C9BB  mov rcx, qword ptr [rsp + 0x30]
+    "488b542450"              # 45C9C0  mov rdx, qword ptr [rsp + 0x50]
+    "41b801000000"            # 45C9C5  mov r8d, 1
+    "e8e05ad8ff"              # 45C9CB  call 0x1e24b0
+    "ebbd"                    # 45C9D0  jmp 0x45c98f
+    "807c244800"              # 45C9D2  cmp byte ptr [rsp + 0x48], 0
+    "741b"                    # 45C9D7  je 0x45c9f4
+    "488b4c2430"              # 45C9D9  mov rcx, qword ptr [rsp + 0x30]
+    "4881c120010000"          # 45C9DE  add rcx, 0x120
+    "e8d693d3ff"              # 45C9E5  call 0x195dc0
+    "488b4c2420"              # 45C9EA  mov rcx, qword ptr [rsp + 0x20]
+    "e8ec2dd7ff"              # 45C9EF  call 0x1cf7e0
+    "4883c468"                # 45C9F4  add rsp, 0x68
+    "c3"                      # 45C9F8  ret
+)
+
+# Walk contents. Skip running and fully worn devices. Call Item::powerUp
+# only on matching miners, never on the entire rack. Return a change flag.
+START_UNIT = bytes.fromhex(
+    "4883ec68"                # 45CA40  sub rsp, 0x68
+    "4885c9"                  # 45CA44  test rcx, rcx
+    "0f849c000000"            # 45CA47  je 0x45cae9
+    "488b4128"                # 45CA4D  mov rax, qword ptr [rcx + 0x28]
+    "4885c0"                  # 45CA51  test rax, rax
+    "0f848f000000"            # 45CA54  je 0x45cae9
+    "399034020000"            # 45CA5A  cmp dword ptr [rax + 0x234], edx
+    "7541"                    # 45CA60  jne 0x45caa3
+    "48894c2420"              # 45CA62  mov qword ptr [rsp + 0x20], rcx
+    "e87425d4ff"              # 45CA67  call 0x19efe0
+    "660f57c9"                # 45CA6C  xorpd xmm1, xmm1
+    "660f2ec1"                # 45CA70  ucomisd xmm0, xmm1
+    "7a73"                    # 45CA74  jp 0x45cae9
+    "7571"                    # 45CA76  jne 0x45cae9
+    "488b4c2420"              # 45CA78  mov rcx, qword ptr [rsp + 0x20]
+    "f20f104920"              # 45CA7D  movsd xmm1, qword ptr [rcx + 0x20]
+    "b801000000"              # 45CA82  mov eax, 1
+    "f20f2ac0"                # 45CA87  cvtsi2sd xmm0, eax
+    "660f2ec1"                # 45CA8B  ucomisd xmm0, xmm1
+    "7658"                    # 45CA8F  jbe 0x45cae9
+    "ba01000000"              # 45CA91  mov edx, 1
+    "41b801000000"            # 45CA96  mov r8d, 1
+    "e86f47d4ff"              # 45CA9C  call 0x1a1210
+    "eb48"                    # 45CAA1  jmp 0x45caeb
+    "89542428"                # 45CAA3  mov dword ptr [rsp + 0x28], edx
+    "488b4158"                # 45CAA7  mov rax, qword ptr [rcx + 0x58]
+    "4889442430"              # 45CAAB  mov qword ptr [rsp + 0x30], rax
+    "488b4160"                # 45CAB0  mov rax, qword ptr [rcx + 0x60]
+    "4889442438"              # 45CAB4  mov qword ptr [rsp + 0x38], rax
+    "c644244000"              # 45CAB9  mov byte ptr [rsp + 0x40], 0
+    "488b442430"              # 45CABE  mov rax, qword ptr [rsp + 0x30]
+    "483b442438"              # 45CAC3  cmp rax, qword ptr [rsp + 0x38]
+    "7318"                    # 45CAC8  jae 0x45cae2
+    "488b08"                  # 45CACA  mov rcx, qword ptr [rax]
+    "488344243008"            # 45CACD  add qword ptr [rsp + 0x30], 8
+    "8b542428"                # 45CAD3  mov edx, dword ptr [rsp + 0x28]
+    "e864ffffff"              # 45CAD7  call 0x45ca40
+    "08442440"                # 45CADC  or byte ptr [rsp + 0x40], al
+    "ebdc"                    # 45CAE0  jmp 0x45cabe
+    "0fb6442440"              # 45CAE2  movzx eax, byte ptr [rsp + 0x40]
+    "eb02"                    # 45CAE7  jmp 0x45caeb
+    "31c0"                    # 45CAE9  xor eax, eax
+    "4883c468"                # 45CAEB  add rsp, 0x68
+    "c3"                      # 45CAEF  ret
+)
+
+POWER_CODE = (
+    (0x45C800, DRAW_POWER, True),
+    (0x45C900, ROUTE_POWER, False),
+    (0x45C920, SELECT_POWER, False),
+    (0x45C950, START_GROUP, True),
+    (0x45CA40, START_UNIT, True),
+    (POWER_UNWIND, bytes.fromhex("0104010004c20000"), False),
 )

@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -27,12 +27,19 @@ def tr(en, ru):
 language = "en"
 
 
+MENU = {"1": game.TEXT, "2": game.GARAGE, "3": game.ALL, "5": game.POWER}
+
+
 def label(state):
+    if state == game.POWER:
+        return tr("FPGA and ASIC power buttons", "кнопки включения FPGA и ASIC")
+    if state in game.WITHOUT_POWER:
+        return label(game.base_state(state)) + " + " + label(game.POWER)
     return {
         game.ORIGINAL: tr("original", "оригинал"),
         game.TEXT: tr("text layout", "текст"),
         game.GARAGE: tr("garage stacks", "стопки в гараже"),
-        game.ALL: tr("text + garage", "текст + гараж"),
+        game.UI: tr("text + garage", "текст + гараж"),
         game.LEGACY: tr("v4 (old garage)", "v4 (старый гараж)"),
         game.OLD_GARAGE: tr("garage 0.1/0.1.1", "гараж 0.1/0.1.1"),
         game.OLD_ALL: tr("text + garage 0.1/0.1.1", "текст + гараж 0.1/0.1.1"),
@@ -51,7 +58,7 @@ def read_known(path, optional=False):
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise PatchError(tr("Expected a regular file without links",
                             "Нужен обычный файл без ссылок") + f" — {path}")
-    if info.st_size > game.ORIGINAL_SIZE + 2048:
+    if info.st_size > game.ORIGINAL_SIZE + 3072:
         raise PatchError(tr("Unsupported file size", "Неподдерживаемый размер файла") + f" — {path}")
     data = path.read_bytes()
     if game.identify(data) is None:
@@ -139,12 +146,14 @@ def apply(source, request, *, output=None):
         print(tr("Already applied. No changes.", "Уже применено. Изменений нет."),
               dest, f"({label(existing)})")
         return
-    if wanted == current:
-        result = original
-    elif wanted == game.OLD_ALL:
-        result = game.build(original if current == game.OLD_GARAGE else old, game.TEXT)
-    else:
-        result = game.build(original, wanted)
+    # Older garage code can come from either file. Use it as the seed when
+    # the user is only adding power or text and wants to retain that version.
+    seed = original
+    base = game.base_state(wanted)
+    if base in (game.LEGACY, game.OLD_GARAGE, game.OLD_ALL):
+        if game.base_state(current) not in (base, game.OLD_GARAGE):
+            seed = old
+    result = game.build_target(seed, wanted)
     if game.identify(result) != wanted:
         raise PatchError(tr("Unexpected output", "Непредвиденный результат"))
     if in_place:
@@ -158,10 +167,11 @@ def apply(source, request, *, output=None):
 
 def menu(can_restore=False):
     print(tr("Select an action", "Выберите действие"))
-    for i, name in enumerate(game.MODES, 1):
-        print(f"  {i}. {label(name)}")
+    choices = {i: label(name) for i, name in MENU.items()}
     if can_restore:
-        print(tr("  4. Restore from backup", "  4. Восстановить из резервной копии"))
+        choices["4"] = tr("Restore from backup", "Восстановить из резервной копии")
+    for i in sorted(choices):
+        print(f"  {i}. {choices[i]}")
     print(tr("  0. Cancel", "  0. Отмена"))
     while True:
         choice = input("> ").strip()
@@ -169,8 +179,8 @@ def menu(can_restore=False):
             return None
         if choice == "4" and can_restore:
             return "restore"
-        if choice in ("1", "2", "3"):
-            return game.MODES[int(choice) - 1]
+        if choice in MENU:
+            return MENU[choice]
 
 
 def get_path(value):
