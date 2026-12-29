@@ -17,6 +17,9 @@ typedef struct {
     int frames;
     P *reserved;
     int rotation;
+    int previewReady;
+    P preview;
+    int capacity;
 } Clipboard;
 #define CLIP ((Clipboard*)(base()+0x436700))
 typedef struct { B ok, padding; short x,y,z; P parent; String error; } Placement;
@@ -56,7 +59,7 @@ static void snapshot(P room,int x,int y) {
         notify(OPT->ru?"Выберите углы в одном помещении":"Select both corners in the same room");
         return;
     }
-    c->mode=c->size=c->roots=c->rotation=0;
+    c->mode=c->size=c->roots=c->rotation=c->previewReady=0;
     c->firstRoom=0;
     if (!c->parts) c->parts=FN(Part*,0x2ebdbc,U)(sizeof(Part)*MAX_PARTS);
     if (!c->parts) return;
@@ -220,6 +223,7 @@ static void rotateArea(Clipboard *c) {
     int width=c->width;
     c->width=c->height;
     c->height=width;
+    c->previewReady=0;
     c->rotation=(c->rotation+1)&3;
     c->frames=0;
 }
@@ -426,7 +430,7 @@ static void clipStatus(P w) {
 }
 
 static void clearSession(void) {
-    CLIP->mode=CLIP->size=CLIP->request=CLIP->frames=0;
+    CLIP->mode=CLIP->size=CLIP->request=CLIP->frames=CLIP->previewReady=0;
     EX->coin=EX->searched=0;
     for (int i=0;i<4;i++) BUTTONS[i].w=0;
     EX->contributors=EX->salary=0;

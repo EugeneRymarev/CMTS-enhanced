@@ -15,7 +15,7 @@ A fourth adapter passes the keyboard menu event from R14. The extension adds a s
 
 Three calls to the selection handler route mouse, keyboard and gamepad activation of Restore defaults to the same function. It clears pending actions and held directions, refreshes all six labels and writes the existing preferences format. Other rows use the original handler.
 
-The installer keeps the 0.1.8, 0.1.9, 0.1.10, 0.1.11, 0.1.12, 0.1.13 and 0.1.14 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py`, `legacy0113.py` and `legacy0114.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.15.
+The installer keeps the 0.1.8, 0.1.9, 0.1.10, 0.1.11, 0.1.12, 0.1.13, 0.1.14 and 0.1.15 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py`, `legacy0113.py`, `legacy0114.py` and `legacy0115.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.16.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.
 
@@ -44,3 +44,9 @@ Placement uses the original garage lookup before comparing stored wear in [clipb
 The game stores the hovered object's rectangle at world offset `0xd78`. For multi-cell equipment, drawFacilityBackground also stores the exact column and row at `0xecc` and `0xec8`. Use the latter pair only inside the current rectangle because empty tiles can retain old coordinates. Both corners, cursor drawing and dimensions use the same hit calculation.
 
 The sell wheel uses the selected coin's holdings at offset `0x88`. Both trading directions snap to full steps. The sell Maximum button still uses the game handler.
+
+## Equipment preview in 0.1.16
+
+[preview.h](preview.h) draws a translucent copy just before the selection corners. The adapter at RVA `0x76176` passes the facility camera in R12 to `drawPreview`. It keeps the original visibility test and return value. The preview uses the same pointed cell as placement.
+
+`buildPreview` constructs temporary objects from the clipboard definitions and slot positions. It rotates these objects with the game's held-item routine, then sorts the roots back to front. A new selection or rotation invalidates this cached view. Moving the pointer only changes projection. The draw path uses alpha 148/255, excludes the preview from hit testing and restores the camera crop pointer. Placement validation, inventory reservations and purchases remain in the confirmation path.

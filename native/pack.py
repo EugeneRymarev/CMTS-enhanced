@@ -7,6 +7,7 @@ import zlib
 import pefile
 
 SITES = {
+    0x76176: (0x1cc300, 'drawPreview'),
     0x286d9: (0x46d20, 'maximum'),
     0x297b3: (0x46d20, 'maximum'),
     0x41877: (0x48310, 'takeWorn'),
@@ -83,6 +84,10 @@ def pack(path):
     at = len(code)
     code.extend(struct.pack('<BBBBi', 0x49, 0x89, 0xf9, 0xe9, exports['searchCaption'] - at - 8))
     exports['searchCaption'] = at
+    # drawFacility keeps the camera in R12 just before drawing cursor corners.
+    at = len(code)
+    code.extend(struct.pack('<BBBBi', 0x4c, 0x89, 0xe2, 0xe9, exports['drawPreview'] - at - 8))
+    exports['drawPreview'] = at
     code.extend(bytes(-len(code) % 8))
     code.extend(struct.pack('<d', 1e12))
     marker = struct.pack('<I', 0x1234abcd)

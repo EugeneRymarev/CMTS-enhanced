@@ -451,6 +451,48 @@ class ControlsTests(unittest.TestCase):
         self.run_hook(0x257f5, self.w, self.src, 0)
         self.assertEqual(struct.unpack('<3i', self.cpu.mem_read(clip+28, 12)), (2, 7, 6))
 
+    def test_preview_draws_translucent_assemblies_in_depth_order(self):
+        clip, parts, camera = 0x436700, 0x770000, self.src
+        self.put(clip, 'Q8i', parts, 2, 0, 3, 0, 0, 5, 3, 2)
+        for i, (parent, end, x, y, facing) in enumerate([
+                (-1, 2, 3, 2, 1), (0, 2, 7, 3, 2), (-1, 3, 0, 1, 3)]):
+            self.put(parts+48*i, 'QQQii4h', self.obj, self.dst, 0, parent, end, x, y, 0, facing)
+        self.put(self.w+0xd78, '4i', 5, 2, 1, 1)
+        self.put(self.w+0x10a8, 'B', 1)
+        self.put(camera+0x90, 'Q', 77)
+        self.r('R12', camera)
+        self.stub(0x169730, lambda: 1)
+        self.stub(0x16d240, lambda: 1)
+        allocations, draws = [], []
+        self.stub(0x2ebdbc, lambda: allocations.append(self.r('RCX')) or 0x810000)
+        def target():
+            self.assertEqual(self.r('R8'), camera)
+            self.put(self.r('RDX'), '4i', self.r('R9D')*48,
+                     self.get(self.r('RSP')+40, 'i')*24, 48, 23)
+        def draw():
+            self.assertEqual(self.r('RDX'), camera)
+            self.assertEqual(self.get(self.w+0x10a8, 'B'), 0)
+            self.put(camera+0x90, 'Q', 0)
+            obj, sp = self.r('R8'), self.r('RSP')
+            self.assertNotEqual(obj, self.dst)
+            self.assertEqual(self.get(obj+40), self.obj)
+            draws.append((self.r('R9') & 0xffffffff, self.r('R9') >> 32,
+                          self.get(sp+40, 'i'), self.get(sp+48, 'I') >> 24,
+                          (self.get(obj+96)-self.get(obj+88))//8))
+        self.stub(0xb7f70, target)
+        self.stub(0x83a20, draw)
+        for frame in range(2):
+            draws.clear()
+            self.assertEqual(self.run_hook(0x76176, self.w+64) & 255, 1)
+            self.assertEqual(draws, [(264, 84, 3, 148, 0), (408, 108, 1, 148, 1)])
+            self.assertEqual(self.get(camera+0x90), 77)
+            self.assertEqual(self.get(self.w+0x10a8, 'B'), 1)
+        self.assertEqual(len(allocations), 1)
+        self.put(clip+8, 'I', 0)
+        draws.clear()
+        self.run_hook(0x76176, self.w+64)
+        self.assertFalse(draws)
+
     def test_preview_turns_whole_footprints_and_preserves_local_slots(self):
         clip, parts = 0x436700, 0x770000
         self.put(clip, 'Q8i', parts, 2, 0, 3, 0, 0, 5, 3, 2)

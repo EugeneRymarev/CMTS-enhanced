@@ -369,6 +369,7 @@ static void pick(P w,P item) {
 #include "gameplay.h"
 
 #include "clipboard.h"
+#include "preview.h"
 
 static int shortcut(P w,P event) {
     int scan=INT(event,16);
