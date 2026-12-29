@@ -149,18 +149,17 @@ API void wheel(P w,P camera,int delta) {
         if (editor) amount=FN(double,0x23c470,P)(input+0x78);
         else FN(void,0x20930,P,P,double*,double*)(ui,coin,&amount,&fiat);
         double step=price<1?100000.0:price<100?10000.0:1000.0;
-        if (INT(ui,16)==2) {
-            double limit=buyLimit(ui,coin,price);
-            if (!(amount>0)) amount=0;
-            if (amount>1e12) amount=1e12;
-            double base=(U)(amount/step)*step;
-            // Down from a manual amount or Maximum lands on the previous tick.
-            if (delta<0 && base<amount) base+=step;
-            amount=base+delta*step;
-            if (amount>limit) amount=(U)(limit/step)*step;
-        } else amount+=delta*step;
+        double limit=INT(ui,16)==2?buyLimit(ui,coin,price):DBL(coin,0x88);
+        if (!(limit>0)) limit=0;
+        if (limit>1e12) limit=1e12;
         if (!(amount>0)) amount=0;
         if (amount>1e12) amount=1e12;
+        double base=(U)(amount/step)*step;
+        // Down from a manual amount or Maximum lands on the previous tick.
+        if (delta<0 && base<amount) base+=step;
+        amount=base+delta*step;
+        if (amount>limit) amount=(U)(limit/step)*step;
+        if (!(amount>0)) amount=0;
         if (editor) printAmount((String*)(input+0x78),amount);
         else { DBL(ui,0x40)=0; DBL(ui,0x48)=amount; }
         return;

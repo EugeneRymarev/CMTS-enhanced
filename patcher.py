@@ -10,7 +10,7 @@ import tempfile
 
 import cmts531 as game
 
-VERSION = "0.1.14"
+VERSION = "0.1.15"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )

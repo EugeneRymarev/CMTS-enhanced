@@ -319,6 +319,27 @@ static void paste(P w,P room,int x,int y) {
     c->mode=0;
     notify(ru?"Размещено · Ctrl+V для повтора":"Placed · Ctrl+V to repeat");
 }
+// drawFacilityBackground snaps the displayed cursor to the object's
+// origin. For multi-cell hits it also records the precise grid coordinates
+// at 0x76d1a and 0x76d21. Empty tiles may retain a previous hit.
+static Rect pointedCell(P w) {
+    Rect hit=*(Rect*)(w+0xd78);
+    if (hit.x>=0 && hit.y>=0 && (hit.w>1 || hit.h>1)) {
+        int x=INT(w,0xecc),y=INT(w,0xec8);
+        if (x>=hit.x && y>=hit.y && x-hit.x<hit.w && y-hit.y<hit.h) {
+            hit.x=x;
+            hit.y=y;
+        }
+    }
+    hit.w=hit.h=1;
+    return hit;
+}
+static Rect selection(Clipboard *c,Rect cell) {
+    int dx=cell.x-c->left,dy=cell.y-c->top;
+    Rect box={dx<0?cell.x:c->left,dy<0?cell.y:c->top,
+              (dx<0?-dx:dx)+1,(dy<0?-dy:dy)+1};
+    return box;
+}
 static int clipAction(P w,P room,int action) {
     Clipboard *c=CLIP;
     int req=c->request,ru=OPT->ru;
@@ -330,7 +351,8 @@ static int clipAction(P w,P room,int action) {
         OPT->pending&=~ROTATE;
         rotateArea(c);
     }
-    int x=INT(w,0xd78),y=INT(w,0xd7c);
+    Rect cell=pointedCell(w);
+    int x=cell.x,y=cell.y;
     if (req==6 && c->mode!=SELECTING) {
         c->mode=SELECTING; c->firstRoom=room; c->left=x; c->top=y;
         c->frames=0;
@@ -356,15 +378,13 @@ API int areaCursor(P w,P cam,P room,int col,int row) {
     Rect *cursor=(Rect*)(w+0xd78);
     Rect saved=*cursor;
     if (c->mode && saved.x>=0 && saved.y>=0 && !PTR(w,0xeb8)) {
+        Rect cell=pointedCell(w);
         if (c->mode==PREVIEW) {
+            *cursor=cell;
             cursor->w=c->width;
             cursor->h=c->height;
         } else if (room==c->firstRoom) {
-            int dx=saved.x-c->left,dy=saved.y-c->top;
-            cursor->x=dx<0?saved.x:c->left;
-            cursor->y=dy<0?saved.y:c->top;
-            cursor->w=(dx<0?-dx:dx)+1;
-            cursor->h=(dy<0?-dy:dy)+1;
+            *cursor=selection(c,cell);
         }
     }
     int count=FN(int,0x995f0,P,P,P,int,int)(w,cam,room,col,row);
@@ -380,10 +400,10 @@ static void clipStatus(P w) {
     else if (c->mode==SELECTING) {
         p=append(p,ru?"ЛКМ · второй угол   ":"Click opposite corner   ");
         p=digits(p,c->left,0); *p++=','; p=digits(p,c->top,0);
-        int dx=INT(w,0xd78)-c->left,dy=INT(w,0xd7c)-c->top;
+        Rect box=selection(c,pointedCell(w));
         p=append(p,"   ");
-        p=digits(p,(dx<0?-dx:dx)+1,0);
-        *p++='x'; p=digits(p,(dy<0?-dy:dy)+1,0);
+        p=digits(p,box.w,0);
+        *p++='x'; p=digits(p,box.h,0);
         append(p,ru?"   ПКМ · отмена":"   RMB · cancel");
     } else {
         p=digits(p,c->width,0); *p++='x'; p=digits(p,c->height,0);

@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.14 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.14/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.14)
+**[Download CMTS-enhanced 0.1.15 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.15/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.15)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls, staff transfers, area copying, research estimates, hiring filters and market tools. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
@@ -28,7 +28,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1–0.1.13?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
+**Upgrading from 0.1–0.1.14?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -69,7 +69,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.14.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py`, `cases531.py`, `tools531.py`, `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py` and `legacy0113.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.15.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py`, `cases531.py`, `tools531.py`, `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py`, `legacy0113.py` and `legacy0114.py`. Running the script needs no external packages. All options above also work with Python.
 
 ```powershell
 python .\patcher.py --lang en
@@ -86,6 +86,8 @@ Choose **1** or use `--patch tools` for all additions below. **Save to a spare s
 3. Enable **Rotate** in the pause menu. During preview, press **R** or your current item rotation key to rotate the entire layout by 90° per press. The preview shows the angle and key. A 4×3 area with a 2×1 rack becomes a 3×4 area with a 1×2 rack. Rotation costs nothing.
 4. **Left-click** to place or **right-click** to cancel. Press **Ctrl+V** again to repeat at the same angle. A new selection starts at 0°. The game checks placement, stock and funds before purchasing. If the price rises, request another preview.
 
+**Selecting corners.** You can target either half of a rack. Point to the last tile of the last rack and check the dimensions in the preview. A 2×8 area with eight 1×2 racks can be selected from any corner.
+
 Only equipment fully inside the rectangle is included. Workstations, racks and cabinets retain their layout, facing and nested components. Floor tiles, walls and doors are excluded. The game looks for matching assemblies or loose parts in the garage and buys missing models from the unlocked catalogue. For example, a rack with four miners needs only two new miners if the garage has an empty rack and two matching miners. The layout does not duplicate wear, software or mining jobs. The limit is 16,384 items including parts and 24 levels of nesting. Loading a save or starting a scenario clears the clipboard and salary filter.
 
 **Shift** after placement keeps the next matching item on the cursor, including shelves and flooring. If the garage runs out, the game buys one more when available and affordable. Cancelling leaves that paid item in the garage.
@@ -98,7 +100,9 @@ Only equipment fully inside the rectangle is included. Workstations, racks and c
 - **Hiring.** Use **Ctrl+wheel** in candidate search to change the maximum hourly wage by 1 in local currency. Hold **Shift** as well for steps of 10. From off, scroll down to start at 100. Reduce the cap to zero to show everyone. Candidates asking exactly the limit stay visible.
 - **Market.** Buy or sell up to **1,000,000,000,000** units, subject to game funds, holdings and supply. **Circulating** uses the game's issuance history, refreshed every ten game minutes or on coin change. Scroll over the coin amount or inside its input dialog. The cash field is unaffected.
 
-**Buying.** The **Available to buy** figure beside **Circulating** accounts for the exchange limit, current holdings, funds, price and fee. **Maximum** uses the available amount to eight decimal places. The wheel uses whole steps only. With 245,000 DOGE available at a step of 100,000, Maximum selects 245,000 and the wheel stops at 200,000. Use Maximum or manual input if less than one step is available. Selling is unchanged.
+**Buying.** The **Available to buy** figure beside **Circulating** accounts for the exchange limit, current holdings, funds, price and fee. **Maximum** uses the available amount to eight decimal places. The wheel uses whole steps only. With 245,000 DOGE available at a step of 100,000, Maximum selects 245,000 and the wheel stops at 200,000. Use Maximum or manual input if less than one step is available.
+
+**Selling.** Scrolling over the quantity field or in the input dialog selects whole steps within your holdings. With 245,000 DOGE and a step of 100,000, the wheel stops at 200,000. To sell a balance smaller than one step, choose Maximum or enter the quantity manually.
 
 | Price per coin in USD | Units per wheel step |
 | --- | ---: |
@@ -198,7 +202,7 @@ In a second inventory after dismantling, 20 of 22 air conditioners had zero wear
 
 ## Compatibility and troubleshooting
 
-- **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py), [cases531.py](cases531.py), [tools531.py](tools531.py), [legacy018.py](legacy018.py), [legacy019.py](legacy019.py), [legacy0110.py](legacy0110.py), [legacy0111.py](legacy0111.py), [legacy0112.py](legacy0112.py) and [legacy0113.py](legacy0113.py).
+- **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py), [cases531.py](cases531.py), [tools531.py](tools531.py), [legacy018.py](legacy018.py), [legacy019.py](legacy019.py), [legacy0110.py](legacy0110.py), [legacy0111.py](legacy0111.py), [legacy0112.py](legacy0112.py), [legacy0113.py](legacy0113.py) and [legacy0114.py](legacy0114.py).
 - **Earlier patches.** The patcher recognizes v3 (text), v4 and both v5 garage variants shipped with 0.1 and 0.1.1. Requesting `text` keeps the installed garage version. Use `garage` or `all` to update it.
 - **Unsupported or modified build.** Stop and check the path. Unknown inputs, outputs and backups are rejected. There is no force option. After a game update, check the new executable with `--status` before applying any fixes.
 - **Access denied.** Close the game. Use `-o` with a writable folder if needed, then put the verified copy next to the game assets before launching it. Files with links and unrelated existing outputs are refused.
@@ -224,7 +228,7 @@ To run the optional garage, power and transfer tests, install `unicorn==2.1.4` w
 
 ### Building the Windows x64 executable
 
-Version 0.1.14 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.15 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0

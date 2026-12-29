@@ -195,12 +195,13 @@ class ControlsTests(unittest.TestCase):
         self.put(self.w+64, 'dd', 1, 1e12)
         self.put(ui+80, 'd', 1e12)
         for mode in (2, 3):
+            self.put(self.obj+0x88, 'd', 1e12 if mode==3 else 0)
             self.put(ui+16, 'I', mode)
             for price, step in ((0.00049, 100000), (1, 10000), (99.99, 10000), (100, 1000)):
                 self.put(editor, 'B', 0)
                 self.put(ui+72, 'd', 0.125)
                 self.run_hook(0x28e626, self.w, 0, 1)
-                self.assertEqual(self.get(ui+72, 'd'), step if mode == 2 else step+0.125)
+                self.assertEqual(self.get(ui+72, 'd'), step)
                 self.put(editor, 'B', 1)
                 self.put(editor+120, 'QQQQ', 0, 0, 0, 15)
                 self.run_hook(0x28e626, self.w, 0, 2)
@@ -214,6 +215,33 @@ class ControlsTests(unittest.TestCase):
         self.r('XMM1', struct.unpack('<Q', struct.pack('<d', 1e12))[0])
         self.run_hook(0x9a02c, self.obj, 0, 8, 44)
         self.assertEqual(self.read_string(self.obj), '1,000,000,000,000')
+
+    def test_sale_wheel_limits_both_inputs_to_full_steps(self):
+        ui, editor = self.w+0x16d0, self.w+0x10b8
+        self.put(ui+16, 'I', 3)
+        self.put(ui+0x458, 'B', 1)
+        self.stub(0x20e00, lambda: self.obj)
+        self.stub(0x1eece0, lambda: self.number(price))
+        self.stub(0x23d00, lambda: 1)
+        self.stub(0x20930, lambda: self.put(self.r('R8'), 'd', initial))
+        self.stub(0x23c470, lambda: self.number(initial))
+        self.put(editor+0x210, 'Q', self.ev)
+        self.put(self.ev, 'QQ', 0x344690, self.w)
+        for price, step in ((.00049, 100000), (1, 10000), (99.99, 10000), (100, 1000)):
+            for balance, initial, delta, expected in (
+                    (0, 0, 1, 0), (step-.01, 0, 10, 0),
+                    (step, 0, 5, step), (2*step+.5, step, 12, 2*step),
+                    (2*step+.5, 2*step+.5, -1, 2*step),
+                    (2*step, 2*step, -1, step), (step, step, -9, 0),
+                    (2e12, 1e12, 1, 1e12)):
+                self.put(self.obj+0x88, 'd', balance)
+                self.put(editor, 'B', 0)
+                self.run_hook(0x28e626, self.w, 0, delta)
+                self.assertEqual(self.get(ui+72, 'd'), expected)
+                self.put(editor, 'B', 1)
+                self.run_hook(0x28e626, self.w, 0, delta)
+                self.assertEqual(self.read_string(editor+120), str(int(expected)))
+                self.assertEqual(self.get(self.obj+0x88, 'd'), balance)
 
     def test_purchase_limit_and_wheel_tick_cap(self):
         ui, editor = self.w+0x16d0, self.w+0x10b8
@@ -384,6 +412,44 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(struct.unpack('<4i', self.cpu.mem_read(pos, 16)), (3, 2, 1, 1))
         self.run_hook(0x257f5, self.w, self.src, 2)
         self.assertEqual(self.get(0x436708, 'I'), 0)
+
+    def test_selection_uses_both_halves_of_racks(self):
+        pos, clip, vec = self.w+0xd78, 0x436700, 0x770000
+        self.put(self.ev+24, 'H', 64)
+        self.put(self.src+0x148, 'QQ', vec, vec+64)
+        for n in range(8):
+            rack = self.obj+n*512
+            self.put(vec+n*8, 'Q', rack)
+            self.put(rack+0x28, 'Q', self.dst)
+            self.put(rack+0x50, '4h', 2+n%2, 1+2*(n//2), 0, 0)
+        self.stub(0x169730, lambda: 1)
+        self.stub(0x16d240, lambda: 2)
+        self.stub(0x2ebdbc, lambda: 0x790000 if self.r('RCX')>300000 else 0x780000)
+        drawn = []
+        self.stub(0x995f0, lambda: drawn.append(struct.unpack('<4i', self.cpu.mem_read(pos, 16))) or 1)
+        def hit(x, y):
+            self.put(pos, '4i', x, y-(y-1)%2, 1, 2)
+            self.put(self.w+0xec8, 'ii', y, x)
+        for first, last in (((2, 1), (3, 8)), ((3, 8), (2, 1)),
+                            ((2, 8), (3, 1)), ((3, 1), (2, 8))):
+            hit(*first)
+            self.key(6)
+            self.run_hook(0x257f5, self.w, self.src, 0)
+            hit(*last)
+            saved = bytes(self.cpu.mem_read(pos, 16))
+            self.run_hook(0x75632, self.w, 0, self.src, 3, 8)
+            self.assertEqual(drawn[-1], (2, 1, 2, 8))
+            self.assertEqual(bytes(self.cpu.mem_read(pos, 16)), saved)
+            self.run_hook(0x257f5, self.w, self.src, 1)
+            self.assertEqual(struct.unpack('<3i', self.cpu.mem_read(clip+28, 12)), (2, 8, 8))
+        # An intentional partial selection must not include a cut rack.
+        hit(2, 1)
+        self.key(6)
+        self.run_hook(0x257f5, self.w, self.src, 0)
+        hit(3, 7)
+        self.key(6)
+        self.run_hook(0x257f5, self.w, self.src, 0)
+        self.assertEqual(struct.unpack('<3i', self.cpu.mem_read(clip+28, 12)), (2, 7, 6))
 
     def test_preview_turns_whole_footprints_and_preserves_local_slots(self):
         clip, parts = 0x436700, 0x770000

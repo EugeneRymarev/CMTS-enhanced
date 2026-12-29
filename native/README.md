@@ -15,7 +15,7 @@ A fourth adapter passes the keyboard menu event from R14. The extension adds a s
 
 Three calls to the selection handler route mouse, keyboard and gamepad activation of Restore defaults to the same function. It clears pending actions and held directions, refreshes all six labels and writes the existing preferences format. Other rows use the original handler.
 
-The installer keeps the 0.1.8, 0.1.9, 0.1.10, 0.1.11, 0.1.12 and 0.1.13 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py` and `legacy0113.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.14.
+The installer keeps the 0.1.8, 0.1.9, 0.1.10, 0.1.11, 0.1.12, 0.1.13 and 0.1.14 payloads in `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py`, `legacy0113.py` and `legacy0114.py` so an unrelated patch can preserve an older controls installation. Selecting `tools` or `all` upgrades the controls to 0.1.15.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.
 
@@ -35,6 +35,12 @@ When rebuilding a 0.1.12 installation, trade references must target the limit at
 
 ## Purchase limits and placement in 0.1.14
 
-The buy panel, Maximum and both quantity-wheel paths use the same limit in [gameplay.h](gameplay.h). The buy form snapshots the position limit when it opens. Subtract holdings and cap by funds after fees and the transaction ceiling. Only buy-side wheel events snap to the price tier's step.
+The buy panel, Maximum and both quantity-wheel paths use the same limit in [gameplay.h](gameplay.h). The buy form snapshots the position limit when it opens. Subtract holdings and cap by funds after fees and the transaction ceiling. The buy wheel uses the price tier to select its step.
 
 Placement uses the original garage lookup before comparing stored wear in [clipboard.h](clipboard.h). Comparing the full child tree prevents substitution of a different PC configuration. The clipboard additionally skips units reserved by earlier plan entries. No wear values are written.
+
+## Exact selection and sale steps in 0.1.15
+
+The game stores the hovered object's rectangle at world offset `0xd78`. For multi-cell equipment, drawFacilityBackground also stores the exact column and row at `0xecc` and `0xec8`. Use the latter pair only inside the current rectangle because empty tiles can retain old coordinates. Both corners, cursor drawing and dimensions use the same hit calculation.
+
+The sell wheel uses the selected coin's holdings at offset `0x88`. Both trading directions snap to full steps. The sell Maximum button still uses the game handler.
