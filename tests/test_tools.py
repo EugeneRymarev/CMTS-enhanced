@@ -191,13 +191,16 @@ class ControlsTests(unittest.TestCase):
         self.put(editor+0x210, 'Q', self.ev)
         self.put(self.ev, 'QQ', 0x344690, self.w)
         self.put(ui+0x458, 'B', 1)
+        self.put(ui+0x3b8, 'Q', self.w+64)
+        self.put(self.w+64, 'dd', 1, 1e12)
+        self.put(ui+80, 'd', 1e12)
         for mode in (2, 3):
             self.put(ui+16, 'I', mode)
             for price, step in ((0.00049, 100000), (1, 10000), (99.99, 10000), (100, 1000)):
                 self.put(editor, 'B', 0)
                 self.put(ui+72, 'd', 0.125)
                 self.run_hook(0x28e626, self.w, 0, 1)
-                self.assertEqual(self.get(ui+72, 'd'), step+0.125)
+                self.assertEqual(self.get(ui+72, 'd'), step if mode == 2 else step+0.125)
                 self.put(editor, 'B', 1)
                 self.put(editor+120, 'QQQQ', 0, 0, 0, 15)
                 self.run_hook(0x28e626, self.w, 0, 2)
@@ -211,6 +214,73 @@ class ControlsTests(unittest.TestCase):
         self.r('XMM1', struct.unpack('<Q', struct.pack('<d', 1e12))[0])
         self.run_hook(0x9a02c, self.obj, 0, 8, 44)
         self.assertEqual(self.read_string(self.obj), '1,000,000,000,000')
+
+    def test_purchase_limit_and_wheel_tick_cap(self):
+        ui, editor = self.w+0x16d0, self.w+0x10b8
+        self.put(ui+16, 'I', 2)
+        self.put(ui+0x458, 'B', 1)
+        self.put(ui+0x3b8, 'Q', self.w+64)
+        self.stub(0x20e00, lambda: self.obj)
+        self.stub(0x1eece0, lambda: self.number(price))
+        self.stub(0x23d00, lambda: 1)
+        self.stub(0x20930, lambda: self.put(self.r('R8'), 'd', self.get(ui+72, 'd')))
+        self.stub(0x23c470, lambda: self.number(1e10))
+        self.put(self.obj+0x88, 'd', 15)
+        self.put(editor+0x210, 'Q', self.ev)
+        self.put(self.ev, 'QQ', 0x344690, self.w)
+        for price, cash, fee, stock, expected, tick in (
+                (.00049, 1000, .06, 245015.25, 245000.25, 200000),
+                (1, 11000, .1, 98000, 10000, 10000),
+                (99, 5000, 0, 1e8, 50.50505050, 0),
+                (100, 1e9, 0, 2565, 2550, 2000),
+                (1, 1e6, 0, 14, 0, 0),
+                (.5, 2e12, 0, 2e12, 1e12, 1e12)):
+            self.put(self.w+64, 'dd', 2, cash)
+            self.put(self.w+120, 'd', fee)
+            self.put(ui+80, 'd', stock)
+            self.put(editor, 'B', 0)
+            for site in (0x286d9, 0x297b3):
+                self.put(ui+64, 'dd', 100, 77)
+                self.run_hook(site, ui)
+                self.assertEqual(self.get(ui+64, 'd'), 0)
+                self.assertEqual(self.get(ui+72, 'd'), expected)
+            self.run_hook(0x28e626, self.w, 0, 1)
+            self.assertEqual(self.get(ui+72, 'd'), tick)
+            self.put(editor, 'B', 1)
+            self.run_hook(0x28e626, self.w, 0, 10000000)
+            self.assertEqual(self.read_string(editor+120), str(int(tick)))
+
+    def test_placement_prioritizes_wear_only_with_matching_hardware(self):
+        shop, node, vec = self.w+0x7f8, 0x774000, 0x775000
+        a, b, other = self.obj, self.obj+512, self.obj+1024
+        self.put(shop+8, 'Q', node-64)
+        self.put(node-56, 'Q', node)
+        self.put(node+32, 'I', 5)
+        self.put(node+40, 'QQ', vec, vec+24)
+        self.put(vec, 'QQQ', a, b, other)
+        for obj, wear, model in ((a, .1, self.src), (b, .7, self.src), (other, .99, self.dst)):
+            self.put(obj+32, 'dQ', wear, model)
+        self.stub(0xf2630, lambda: a)
+        self.stub(0x48310, lambda: self.put(self.r('RCX'), 'Q', self.r('RDX')))
+        def check(target):
+            for site in (0xb86f2, 0xb7195, 0xb6c65, 0xb6dba):
+                self.assertEqual(self.run_hook(site, shop, self.src, 0, 5), target)
+            self.run_hook(0x41877, self.w+0xeb8, a, 0)
+            self.assertEqual(self.get(self.w+0xeb8), target)
+        for kind in (21, 22, 4, 8):
+            self.put(self.src+0x230, 'ii', 5, kind)
+            check(a if kind==8 else b)
+        self.put(self.src+0x234, 'i', 4)
+        self.put(a+88, 'QQ', vec+32, vec+40)
+        self.put(b+88, 'QQ', vec+40, vec+48)
+        self.put(vec+32, 'QQ', a+2048, b+2048)
+        self.put(a+2048+32, 'dQ', .95, self.dst)
+        self.put(b+2048+32, 'dQ', .98, self.dst)
+        check(b)
+        self.put(b+2048+40, 'Q', self.dst+0x400)
+        check(a)
+        self.put(b+2048+32, 'dQ', .1, self.dst)
+        check(a)
 
     def test_supply_is_minted_amount_cached_until_next_sample(self):
         ui, panel = self.w+0x16d0, self.src
@@ -233,6 +303,15 @@ class ControlsTests(unittest.TestCase):
             self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
         self.assertEqual(samples, [self.obj]*3)
         self.assertEqual(drawn, ['Circulating  123,456,789']*4)
+        self.put(ui+16, 'I', 2)
+        self.put(ui+80, 'd', 245015)
+        self.put(self.w+64, 'dd', 1, 1e6)
+        self.stub(0x1eece0, lambda: self.number(.00049))
+        self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
+        self.assertEqual(drawn[-1], 'Circulating  123,456,789   Available to buy  245,000')
+        self.put(ui+16, 'I', 3)
+        self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
+        self.assertEqual(drawn[-1], 'Circulating  123,456,789')
 
     def test_research_uses_active_jobs_and_individual_speed(self):
         gs, room, people = self.w+64, self.src, self.ev

@@ -27,19 +27,23 @@ static char *digits(char *p,U n,int grouped) {
     *p=0;
     return p;
 }
-static void printAmount(String *s,double value) {
+static void formatAmount(char *text,double value,int grouped) {
     if (!(value>0)) value=0;
     if (value>1e12) value=1e12;
     U whole=(U)value;
     unsigned frac=(unsigned)((value-whole)*1e8+0.5);
     if (frac==100000000) { frac=0; whole++; }
-    char text[40], *p=digits(text,whole,0);
+    char *p=digits(text,whole,grouped);
     if (frac) {
         *p++='.';
         for (unsigned k=10000000;k;k/=10) *p++='0'+(frac/k)%10;
         while (p[-1]=='0') --p;
         *p=0;
     }
+}
+static void printAmount(String *s,double value) {
+    char text[40];
+    formatAmount(text,value,0);
     assign(s,text);
 }
 
@@ -94,6 +98,43 @@ static void refreshSearch(P hr) {
     }
     INT(hr,0x280)=INT(hr,0x284)=0;
 }
+// Match the purchase checks at 0x2891b and 0x2895b. The exchange
+// records a coin-specific position limit when the buy form opens.
+static double buyLimit(P ui,P coin,double price) {
+    P gs=PTR(ui,0x3b8);
+    if (!gs || !coin || !(price>0)) return 0;
+    double available=DBL(ui,0x50)-DBL(coin,0x88);
+    double cost=price*(1.0+DBL(gs,0x38));
+    double funds=DBL(gs,8);
+    if (!(available>0 && cost>0 && funds>0 && DBL(gs,0)>0)) return 0;
+    if (available>1e12) available=1e12;
+    double affordable=funds/cost;
+    // Remove division noise at exact step boundaries (e.g. 110 / 1.1).
+    if (affordable<1e12) {
+        double next=(U)affordable+1;
+        if (next-affordable<=next*3e-16) affordable=next;
+    }
+    if (available>affordable) available=affordable;
+    // Keep the fractional part separate to avoid overflowing 64 bits.
+    U whole=(U)available;
+    unsigned frac=(unsigned)((available-whole)*1e8+0.5);
+    double n=whole+frac/1e8;
+    if (n>available && frac) n=whole+(frac-1)/1e8;
+    if (n>available) n=available;
+    return n;
+}
+static double currentLimit(P ui,P coin) {
+    P gs=PTR(ui,0x3b8);
+    if (!gs || !coin) return 0;
+    double price=FN(double,0x1eece0,P,double)(coin,DBL(gs,0x30));
+    return buyLimit(ui,coin,price);
+}
+API void maximum(P ui) {
+    if (INT(ui,16)!=2) { FN(void,0x46d20,P)(ui); return; }
+    P coin=FN(P,0x20e00,P)(ui);
+    DBL(ui,0x40)=0;
+    DBL(ui,0x48)=currentLimit(ui,coin);
+}
 API void wheel(P w,P camera,int delta) {
     P ui=w+0x16d0, input=w+0x10b8, hr=w+0x22d8;
     P callback=input[0]?PTR(input,0x210):0;
@@ -107,7 +148,17 @@ API void wheel(P w,P camera,int delta) {
         double amount=0, fiat=0;
         if (editor) amount=FN(double,0x23c470,P)(input+0x78);
         else FN(void,0x20930,P,P,double*,double*)(ui,coin,&amount,&fiat);
-        amount+=delta*(price<1?100000.0:price<100?10000.0:1000.0);
+        double step=price<1?100000.0:price<100?10000.0:1000.0;
+        if (INT(ui,16)==2) {
+            double limit=buyLimit(ui,coin,price);
+            if (!(amount>0)) amount=0;
+            if (amount>1e12) amount=1e12;
+            double base=(U)(amount/step)*step;
+            // Down from a manual amount or Maximum lands on the previous tick.
+            if (delta<0 && base<amount) base+=step;
+            amount=base+delta*step;
+            if (amount>limit) amount=(U)(limit/step)*step;
+        } else amount+=delta*step;
         if (!(amount>0)) amount=0;
         if (amount>1e12) amount=1e12;
         if (editor) printAmount((String*)(input+0x78),amount);
@@ -158,10 +209,25 @@ API int coinInfo(P ui,P cam,Rect *panel,P pos,P coin,int pad) {
         e->circulation=FN(double,0x1ee110,P,double)(coin,now);
     }
     if (e->circulation>=0 && e->circulation<1.8e19) {
-        char buf[80], *p=append(buf,OPT->ru?"В обороте  ":"Circulating  ");
-        digits(p,(U)e->circulation,1);
+        char buf[160], *p=append(buf,OPT->ru?"В обороте  ":"Circulating  ");
+        p=digits(p,(U)e->circulation,1);
+        int buy=INT(ui,16)==2;
+        double limit=buy?currentLimit(ui,coin):0;
+        if (buy) {
+            p=append(p,OPT->ru?"   Доступно для покупки  ":"   Available to buy  ");
+            formatAmount(p,limit,1);
+        }
         int x=panel->x+pad*2+FN(int,0xa3f20,P)(ui+0x308)+30;
-        count+=line(PTR(ui,8),buf,x,panel->y+124,panel->x+panel->w-x-32,0);
+        int width=panel->x+panel->w-x-32;
+        int drawn=line(PTR(ui,8),buf,x,panel->y+124,width,0);
+        if (!drawn && buy) {
+            p=append(buf,OPT->ru?"В обороте ":"Supply ");
+            p=digits(p,(U)e->circulation,0);
+            p=append(p,OPT->ru?"   Доступно ":"   Buy ");
+            formatAmount(p,limit,0);
+            drawn=line(PTR(ui,8),buf,x,panel->y+124,width,0);
+        }
+        count+=drawn;
     }
     return count;
 }

@@ -102,6 +102,59 @@ static P *reservation(P obj) {
     while (table[index&mask] && table[index&mask]!=obj) index++;
     return table+(index&mask);
 }
+// Only interchange complete PCs with the same component tree, or
+// identical FPGA/ASIC models. Wear in storage is already accumulated.
+static int prioritizeWear(P def) {
+    if (!def) return 0;
+    int type=INT(def,0x234);
+    return type==21 || type==22 || (type==4 && INT(def,0x230)==5);
+}
+static double storedWear(P item) {
+    double high=DBL(item,0x20);
+    for (P a=PTR(item,0x58);a!=PTR(item,0x60);a+=8) {
+        double child=storedWear(PTR(a,0));
+        if (child>high) high=child;
+    }
+    return high;
+}
+static int matchingBuild(P a,P b) {
+    if (PTR(a,0x28)!=PTR(b,0x28)) return 0;
+    P i=PTR(a,0x58),j=PTR(b,0x58);
+    while (i!=PTR(a,0x60) && j!=PTR(b,0x60)) {
+        P x=PTR(i,0),y=PTR(j,0);
+        if (AT(U,x,0x50)!=AT(U,y,0x50) || !matchingBuild(x,y)) return 0;
+        i+=8; j+=8;
+    }
+    return i==PTR(a,0x60) && j==PTR(b,0x60);
+}
+static P preferred(P shop,P item) {
+    P def=item?PTR(item,0x28):0;
+    if (prioritizeWear(def)) {
+        P head=PTR(shop,8);
+        int key=INT(def,0x230);
+        for (P n=head?PTR(head,8):0;n && !n[0x19];) {
+            int k=INT(n,0x20);
+            if (key!=k) { n=PTR(n,key<k?0:16); continue; }
+            double best=storedWear(item);
+            for (P a=PTR(n,0x28);a!=PTR(n,0x30);a+=8) {
+                P other=PTR(a,0);
+                if (!other || other==item || !matchingBuild(item,other)) continue;
+                double score=storedWear(other);
+                if (score>best) { item=other; best=score; }
+            }
+            break;
+        }
+    }
+    return item;
+}
+API P findWorn(P shop,P def,P registry,int batch) {
+    P item=FN(P,0xf2630,P,P,P,int)(shop,def,registry,batch);
+    return preferred(shop,item);
+}
+API void takeWorn(P held,P item,int mode) {
+    if (!mode) item=preferred(held-0xeb8+0x7f8,item);
+    FN(void,0x48310,P,P,int)(held,item,mode);
+}
 static P reserve(P w,Part *p) {
     P head=PTR(w,0x800);
     if (!head) return 0;
@@ -110,17 +163,21 @@ static P reserve(P w,Part *p) {
     for (P n=PTR(head,8);n && !n[0x19];) {
         int kind=INT(n,0x20);
         if (kind!=key) { n=PTR(n,key<kind?0:16); continue; }
-        P empty=0;
+        P empty=0, best=0;
+        int prefer=prioritizeWear(p->def);
+        double highest=-1;
         for (P it=PTR(n,0x28);it!=PTR(n,0x30);it+=8) {
             P obj=PTR(it,0);
             if (!obj || !PTR(obj,0x28) || (PTR(obj,0x28)!=p->def && PTR(obj,0x28)!=alternate)) continue;
             if (*reservation(obj)) continue;
             if (PTR(obj,0x58)==PTR(obj,0x60)) {
-                if (p+1==CLIP->parts+p->end) return obj;
-                empty=obj;
-            } else if (sameAssembly(p,obj)) return obj;
+                if (p+1!=CLIP->parts+p->end) { empty=obj; continue; }
+            } else if (!sameAssembly(p,obj)) continue;
+            if (!prefer) return obj;
+            double wear=storedWear(obj);
+            if (wear>highest) { best=obj; highest=wear; }
         }
-        return empty;
+        return best?best:empty;
     }
     return 0;
 }

@@ -7,6 +7,13 @@ import zlib
 import pefile
 
 SITES = {
+    0x286d9: (0x46d20, 'maximum'),
+    0x297b3: (0x46d20, 'maximum'),
+    0x41877: (0x48310, 'takeWorn'),
+    0xb86f2: (0xf2630, 'findWorn'),
+    0xb7195: (0xf2630, 'findWorn'),
+    0xb6c65: (0xf2630, 'findWorn'),
+    0xb6dba: (0xf2630, 'findWorn'),
     0x75632: (0x995f0, 'areaCursor'),
     0x757a2: (0x995f0, 'areaCursor'),
     0x760c3: (0x995f0, 'areaCursor'),
