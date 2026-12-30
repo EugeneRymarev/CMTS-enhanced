@@ -3,12 +3,6 @@ typedef unsigned char B, *P;
 typedef unsigned long long U;
 typedef struct { int x,y,w,h; } Rect;
 typedef struct { char buf[16]; U len, cap; } String;
-typedef struct {
-    B initialized, flags, pending, held, ru;
-    Rect rows[3];
-    B keys[6];
-} Options;
-
 extern B __ImageBase;
 static const volatile unsigned bias = 0x1234abcd;
 static inline P base(void) { return (P)((U)&__ImageBase - bias); }
@@ -18,9 +12,7 @@ static inline P base(void) { return (P)((U)&__ImageBase - bias); }
 #define INT(p,n) AT(int,p,n)
 #define FN(ret,rva,...) ((ret (*)(__VA_ARGS__))(base()+(rva)))
 #define SDL(ret,iat,...) (*(ret (**)(__VA_ARGS__))(base()+(iat)))
-#define OPT ((Options*)(base()+0x436500))
-enum { PICK=1, ROTATE=2, PAN=4 };
-
+#include "profile.h"
 static const char *chars(String *s) {
     return s->cap < 16 ? s->buf : *(char**)s->buf;
 }
@@ -34,56 +26,6 @@ static int russian(String *s) {
     return c==0xd0 || c==0xd1;
 }
 
-enum { KEY_PAGE=3, MOD_PAGE=0x434d, RESET_KEYS=0x434e, CAPTURE=0x28, ACTIONS=6 };
-static const B defaults[ACTIONS]={20,21,26,4,22,7};
-
-// Use physical SDL scancodes so switching the OS language preserves the keys.
-static const char *keyName(int sc,char *s) {
-    s[1]=0;
-    if (sc>=4 && sc<=29) { s[0]='A'+sc-4; return s; }
-    if (sc>=30 && sc<=39) { s[0]="1234567890"[sc-30]; return s; }
-    if (sc>=45 && sc<=56 && sc!=50) { s[0]="-=[]\\#;'\x60,./"[sc-45]; return s; }
-    if (sc>=58 && sc<=69 && sc!=59) { // F2 is reserved by the game.
-        s[0]='F';
-        int i=1;
-        if (sc>=67) s[i++]='1';
-        s[i++]='0'+(sc-57)%10;
-        s[i]=0;
-        return s;
-    }
-    if (sc>=84 && sc<=99 && sc!=88) {
-        s[0]='K'; s[1]='P'; s[2]="/*-+ 1234567890."[sc-84]; s[3]=0;
-        return s;
-    }
-    switch (sc) {
-    case 42: return "Bksp";
-    case 43: return "Tab";
-    case 44: return "Space";
-    case 73: return "Ins";
-    case 74: return "Home";
-    case 75: return "PgUp";
-    case 76: return "Del";
-    case 77: return "End";
-    case 78: return "PgDn";
-    case 79: return "Right";
-    case 80: return "Left";
-    case 81: return "Down";
-    case 82: return "Up";
-    default: return 0;
-    }
-}
-
-static int validKeys(B *keys) {
-    char tmp[4];
-    for (int i=0;i<ACTIONS;i++) {
-        if (!keyName(keys[i],tmp)) return 0;
-        for (int j=0;j<i;j++) if (keys[i]==keys[j]) return 0;
-    }
-    return 1;
-}
-static int binding(Options *o,int i) {
-    return o->keys[i]?o->keys[i]:defaults[i];
-}
 static int actionFor(Options *o,int sc) {
     for (int i=0;i<ACTIONS;i++)
         if (binding(o,i)==sc) return i;
@@ -93,38 +35,6 @@ static int modeFor(int action) {
     return action<0?0:action==0?PICK:action==1?ROTATE:PAN;
 }
 
-// Keep preferences outside the save files. SDL2 supplies a per-user path.
-static void preferences(Options *o, int save) {
-    char path[768];
-    char *dir = SDL(char*,0x33e4e8,const char*,const char*)("CMTS","CMTS-enhanced");
-    if (!dir) return;
-    int i=0;
-    for (; i<740 && dir[i]; ++i) path[i]=dir[i];
-    SDL(void,0x33e518,void*)(dir);
-    if (!i || i>=740) return;
-    const char file[]="controls.bin";
-    for (int j=0; j<(int)sizeof(file); ++j) path[i+j]=file[j];
-    P stream=SDL(P,0x33e4b8,char*,const char*)(path,save?"wb":"rb");
-    if (!stream) return;
-    // First four bytes are the original 0.1.8/9 preference word.
-    B record[10]={o->flags,0x54,0x4d,0x43};
-    for (int i=0;i<ACTIONS;i++) record[4+i]=(B)binding(o,i);
-    U n=(*(U (**)(P,void*,U,U))(stream+(save?24:16)))(stream,record,1,sizeof(record));
-    SDL(int,0x33e508,P)(stream);
-    if (!save && n>=4 && (AT(unsigned,record,0)&~7u)==0x434d5400) {
-        o->flags=record[0];
-        if (n==sizeof(record) && validKeys(record+4))
-            for (int i=0;i<ACTIONS;i++) o->keys[i]=record[4+i];
-    }
-}
-static Options *options(void) {
-    Options *o=OPT;
-    if (!o->initialized) {
-        o->initialized=1;
-        preferences(o,0);
-    }
-    return o;
-}
 // Menu::addMenu consumes both String arguments. Keep the original Back
 // arguments for the original page, and give our page its own copy.
 #define ADD_MENU FN(P,0x25d460,P,int,int,String*,String*,P)
@@ -229,6 +139,8 @@ API P captureKey(P m,P event) {
 }
 
 static void pauseText(Options *o,int i,String *s) {
+    if (i==3) { assign(s,o->ru?"Без анимации техники":"Disable equipment animations");return; }
+    if (i==4) { assign(s,o->ru?"Отключать анимацию при отдалении":"Disable animations when zoomed out");return; }
     char label[96], tmp[4];
     int p=0;
     for (int a=i;a<(i==2?ACTIONS:i+1);a++) {
@@ -249,16 +161,25 @@ API P pauseLabel(P cache, String *label, int width) {
     OPT->ru=russian(label);
     return FN(P,0x294bf0,P,String*,int)(cache,label,width);
 }
+#include "graphics.h"
 typedef int (*Check)(P,P,int,int*,int,B,B*,P,Rect*);
 // The native auto-pause row already participates in panel height calculation.
 API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label,Rect *box) {
     Check draw=(Check)(base()+0x70e0);
+    int y0=*y;
     int count=draw(cam,mouse,x,y,width,checked,hover,label,box);
     Options *o=options();
     P assets=PTR(mouse-0x20,0x10);
+    int line=*y-y0;
+    if(line<=0 || width<1) {o->graphics.w=0;return count;}
+    if(o->page) {
+        o->graphics=(Rect){x,*y,width,line*6};
+        *y+=line*6;
+        return count+graphicsPage(o,cam,assets,mouse);
+    }
     String font={"contextMenu",11,15};
     P cache=FN(P,0x2984c0,P,String*,B)(assets,&font,1);
-    for (int i=0;i<3;i++) {
+    for (int i=0;i<OPTION_ROWS;i++) {
         String s={{0},0,15};
         pauseText(o,i,&s);
         P t=FN(P,0x294bf0,P,String*,int)(cache,&s,0);
@@ -266,10 +187,13 @@ API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label
         Rect temp;
         int top=*y;
         count+=draw(cam,mouse,x,y,width,(o->flags>>i)&1,&highlighted,t,&temp);
-        o->rows[i]=(Rect){x,top,width,*y-top-3};
+        Rect hit={x,top,width,*y-top-3};
+        if (i>=3) o->effects[i-3]=hit; else o->rows[i]=hit;
         FN(void,0x6b20,String*)(&s);
     }
-    return count;
+    o->graphics=(Rect){x,*y,width,line-2};
+    *y+=line;
+    return count+graphicsPage(o,cam,assets,mouse);
 }
 // Use the rectangles that were actually drawn, including translated widths.
 #define BUTTONS ((Rect*)(base()+0x436580))
@@ -305,8 +229,13 @@ API B settingsClick(P w,P pos,int action) {
         return result;
     }
     if (action==1 && INT(w,0x46d0)==1 && !w[0x468a] && pos) {
-        for (int i=0;i<3;i++) {
-            Rect r=o->rows[i];
+        if(graphicsClick(o,pos)){
+            FN(void,0x29c9b0,P)(PTR(w,0x30));
+            return 1;
+        }
+        if(o->page)return FN(B,0x3c0d0,P,P,int)(w,pos,action);
+        for (int i=0;i<OPTION_ROWS;i++) {
+            Rect r=i>=3?o->effects[i-3]:o->rows[i];
             int dx=INT(pos,0)-r.x, dy=INT(pos,4)-r.y;
             if (dx>=0 && dx<r.w && dy>=0 && dy<r.h) {
                 o->flags^=1<<i;
@@ -368,17 +297,22 @@ static void pick(P w,P item) {
 }
 #include "gameplay.h"
 
+#include "motion.h"
+#include "wall-state.h"
+#include "extra.h"
 #include "clipboard.h"
 #include "preview.h"
+#include "walls.h"
 
 static int shortcut(P w,P event) {
     int scan=INT(event,16);
-    return !w[0x10b8] && (scan==6 || scan==25) && (AT(unsigned short,event,24)&0xc0)
+    return !w[0x10b8] && (scan==6 || scan==25 || scan==27) && (AT(unsigned short,event,24)&0xc0)
         && !FN(B,0xfbd50,P)(w+0x45f8);
 }
 // Game::onKeyDown calls World::onKeyDown before key2input. Reserve the
 // physical keys at both stages, including repeat events. Leave bindings intact.
 API void worldKeyDown(P w,int sym,P event) {
+    if (POP->room || WALL->drag) return;
     Options *o=options();
     int mode=modeFor(actionFor(o,INT(event,16)));
     if (!(mode & o->flags) && !shortcut(w,event))
@@ -388,11 +322,13 @@ API void worldKeyDown(P w,int sym,P event) {
 static int key(P game,int sym,P event,int down) {
     P w=game+0x30;
     Options *o=options();
+    if (down && WALL->drag) { if(INT(event,16)==41) WALL->drag=0; return 0; }
+    if (down && POP->room) { if (INT(event,16)==41) dismiss(); return 0; }
     if (down && shortcut(w,event)) {
         if (!event[13]) { o->pending=0; CLIP->request=INT(event,16); }
         return 0;
     }
-    if (down && INT(event,16)==41) CLIP->request=CLIP->mode=CLIP->frames=0;
+    if (down && INT(event,16)==41) { cancelArea(); CLIP->request=0; }
     int action=actionFor(o,INT(event,16));
     int mode=modeFor(action);
     int move=mode==PAN?1<<(action-2):0;
@@ -428,6 +364,7 @@ API void cameraUpdate(P w,P cam,float dt,P room) {
 
 API B facility(P w,P room,int action) {
     Options *o=OPT;
+    if (wallAction(w,room,action)) return 1;
     if ((CLIP->mode || CLIP->request) && clipAction(w,room,action)) return 1;
     if (action==0 && o->pending && !w[0x10b8] && FN(B,0x1cc300,P)(w+0x40)) {
         if ((o->pending & PICK) && !PTR(w,0xeb8)) {
@@ -440,8 +377,34 @@ API B facility(P w,P room,int action) {
     }
     return FN(B,0x2b300,P,P,int)(w,room,action);
 }
+API B areaClick(P w,P pos,int action) {
+    PlacePopup *d=POP;
+    if (WALL->drag) { if(action==2)WALL->drag=0;return 1; }
+    if (!d->room) {
+        if(pos){ WALL->mx=INT(pos,0); WALL->my=INT(pos,4); }
+        return FN(B,0x24fe0,P,P,int)(w,pos,action);
+    }
+    if (action==2) { dismiss();return 1; }
+    if (!d->shown || action!=1) return 1;
+    for (int id=0;id<3;id++) if (inside(pos,d->button[id])) {
+        P room=d->room;
+        if (!id || !contains(PTR(w,0x360),PTR(w,0x368),room) ||
+            PTR(w,0xeb8) || w[0x10b8] || CLIP->mode!=PREVIEW ||
+            !FN(B,0x1cc300,P)(w+0x40)) { dismiss();return 1; }
+        d->room=0;
+        paste(w,room,d->x,d->y,id);
+        return 1;
+    }
+    return 1;
+}
 API B hoverFrame(P w,P pos,int action) {
+    if (POP->room) { dialogDraw(w,pos);return 1; }
+    Wall *v=WALL;
+    if(pos){v->mx=INT(pos,0);v->my=INT(pos,4);}
+    v->seen=0;
     B handled=FN(B,0x24fe0,P,P,int)(w,pos,action);
+    if(v->drag && !v->seen)v->drag=0;
+    if(v->seen && (v->drag || !v->delta))wallDraw(w,v);
     CLIP->request=0;
     clipStatus(w);
     OPT->pending=0; // Never replay a request after closing a dialog.

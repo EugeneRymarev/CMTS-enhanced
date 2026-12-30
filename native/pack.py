@@ -7,6 +7,15 @@ import zlib
 import pefile
 
 SITES = {
+    0x83ebb: (0x796a0,'drawMotors'),
+    0x83d0f: (0x1a4690,'drawItemFrame'),
+    0x83e47: (0x1a4690,'drawItemFrame'),
+    0xc475b: (0x24fe0,'areaClick'),
+    0xc47bb: (0x24fe0,'areaClick'),
+    0x99221: (0x2c8211,'wheelIcon'),
+    0xc5935: (0xaf530,'zoomMore'),
+    0x69623: (0x75110,'mapDraw'),
+    0x69659: (0x7df10,'heatDraw'),
     0x76176: (0x1cc300, 'drawPreview'),
     0x286d9: (0x46d20, 'maximum'),
     0x297b3: (0x46d20, 'maximum'),
@@ -88,6 +97,9 @@ def pack(path):
     at = len(code)
     code.extend(struct.pack('<BBBBi', 0x4c, 0x89, 0xe2, 0xe9, exports['drawPreview'] - at - 8))
     exports['drawPreview'] = at
+    at=len(code)
+    code.extend(bytes.fromhex("4989d84d89e1e9")+struct.pack('<i',exports['wheelIcon']-at-11))
+    exports['wheelIcon']=at
     code.extend(bytes(-len(code) % 8))
     code.extend(struct.pack('<d', 1e12))
     marker = struct.pack('<I', 0x1234abcd)

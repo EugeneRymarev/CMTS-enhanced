@@ -1,6 +1,6 @@
 // Rectangular clipboard. Snapshot only model, hierarchy, slot and facing.
 // A reusable arena is allocated once on the first copy. No pointers to the
-// source items or room are needed after taking the snapshot.
+// source items are used for copies. Cuts pin identities until commit.
 enum { MAX_PARTS=16384, SELECTING=1, PREVIEW=2 };
 typedef struct {
     P def, item, model;
@@ -20,6 +20,10 @@ typedef struct {
     int previewReady;
     P preview;
     int capacity;
+    int cut,nb;
+    P source,*blockers;
+    struct Meta { U pos; int id,status; } *meta;
+    struct Cover *cover;
 } Clipboard;
 #define CLIP ((Clipboard*)(base()+0x436700))
 typedef struct { B ok, padding; short x,y,z; P parent; String error; } Placement;
@@ -35,6 +39,13 @@ static int shape(P obj,int parent,int depth) {
     Part *p=c->parts+i;
     p->def=PTR(obj,0x28);
     p->parent=parent;
+    c->meta[i].status=0;
+    p->item=c->cut?obj:0;
+    p->model=0;
+    if (c->cut) {
+        c->meta[i].pos=AT(U,obj,0x50);
+        c->meta[i].id=INT(obj,0x128);
+    }
     p->x=SHORT(obj,0x50);
     p->y=SHORT(obj,0x52);
     p->z=SHORT(obj,0x54);
@@ -52,10 +63,11 @@ static int shape(P obj,int parent,int depth) {
 static int cols(P def,int turn) { return FN(int,0x169730,P,int)(def,turn); }
 static int rows(P def,int turn) { return FN(int,0x16d240,P,int)(def,turn); }
 
+typedef struct Cover { P tile,old; } Cover;
 static void snapshot(P room,int x,int y) {
     Clipboard *c=CLIP;
     if (c->firstRoom!=room) {
-        c->mode=0;
+        c->mode=c->cut=c->size=0;
         notify(OPT->ru?"Выберите углы в одном помещении":"Select both corners in the same room");
         return;
     }
@@ -65,6 +77,11 @@ static void snapshot(P room,int x,int y) {
     if (!c->parts) return;
     if (!c->reserved) c->reserved=FN(P*,0x2ebdbc,U)(sizeof(P)*MAX_PARTS*2);
     if (!c->reserved) return;
+    if (!c->meta) c->meta=FN(struct Meta*,0x2ebdbc,U)(MAX_PARTS*sizeof(struct Meta));
+    if (!c->blockers) c->blockers=FN(P*,0x2ebdbc,U)(MAX_PARTS*sizeof(P));
+    if (!c->cover) c->cover=FN(Cover*,0x2ebdbc,U)(256*sizeof(Cover));
+    if (!c->meta || !c->blockers || !c->cover) return;
+    c->source=c->cut?room:0;
     if (x<c->left) { int tmp=x; x=c->left; c->left=tmp; }
     if (y<c->top) { int tmp=y; y=c->top; c->top=tmp; }
     c->width=x-c->left+1;
@@ -79,6 +96,12 @@ static void snapshot(P room,int x,int y) {
         if (u<c->left || v<c->top || u>x || v>y || turn<0 || turn>3) continue;
         if (u+cols(def,turn)>x+1 || v+rows(def,turn)>y+1) continue;
         if (!shape(obj,-1,0)) { c->size=0; notify("Selection too large"); return; }
+    }
+    if (!c->size) c->cut=0;
+    if (c->cut && c->size) {
+        c->total=0; c->purchased=c->frames=0;
+        c->mode=PREVIEW;
+        return;
     }
     notify(c->size?(OPT->ru?"Скопировано · Ctrl+V":"Copied · Ctrl+V"):
                    (OPT->ru?"Нет оборудования":"No equipment"));
@@ -184,30 +207,51 @@ static P reserve(P w,Part *p) {
     }
     return 0;
 }
-static int plan(P w) {
+// Reserve a whole assembly or release all of its parts. A discontinued
+// child should not prevent the other racks from being placed.
+static int reserveRoot(P w,int lo,int hi) {
     Clipboard *c=CLIP;
-    for (int i=0;i<2*MAX_PARTS;i++) c->reserved[i]=0;
-    c->total=0;
-    c->purchased=0;
-    for (int i=0;i<c->size;i++) c->parts[i].item=0;
-    for (int i=0;i<c->size;i++) {
+    for (int i=lo;i<hi;i++) {
         Part *p=c->parts+i;
-        p->model=0;
         p->item=reserve(w,p);
         if (p->item) {
             *reservation(p->item)=p->item;
             if (PTR(p->item,0x58)!=PTR(p->item,0x60)) i=p->end-1;
-        } else {
-            p->model=stock(w,p->def);
-            if (!p->model) return 0;
-            double usd=FN(double,0x19e160,P)(p->model);
-            p->price=FN(double,0x1b99c0,P,double)(w+0x40,usd);
-            if (!(p->price>0)) return 0;
-            c->total+=p->price;
-            c->purchased++;
+            continue;
         }
+        p->model=stock(w,p->def);
+        if (!p->model) return 0;
+        double usd=FN(double,0x19e160,P)(p->model);
+        p->price=FN(double,0x1b99c0,P,double)(w+0x40,usd);
+        if (!(p->price>0)) return 0;
+        c->total+=p->price;
+        c->purchased++;
     }
     return 1;
+}
+static int plan(P w,int skip) {
+    Clipboard *c=CLIP;
+    for (int i=0;i<2*MAX_PARTS;i++) c->reserved[i]=0;
+    c->total=0;
+    c->purchased=0;
+    int count=0;
+    for (int i=0;i<c->size;i++) c->parts[i].item=c->parts[i].model=0;
+    for (int i=0;i<c->size;i=c->parts[i].end) {
+        if (skip && c->meta[i].status) continue;
+        int end=c->parts[i].end;
+        double before=c->total;
+        int bought=c->purchased;
+        if (reserveRoot(w,i,end)) { count++; continue; }
+        if (skip) return 0;
+        c->total=before;
+        c->purchased=bought;
+        for (int j=end-1;j>=i;j--) {
+            Part *p=c->parts+j;
+            if (p->item) *reservation(p->item)=0;
+            p->item=p->model=0;
+        }
+    }
+    return count>0;
 }
 // Rotate the footprint around the selection, including its empty margins.
 // Keep original facings and local slots for garage matching. The game rotates
@@ -227,82 +271,100 @@ static void rotateArea(Clipboard *c) {
     c->rotation=(c->rotation+1)&3;
     c->frames=0;
 }
-static int available(P w,P room,int x,int y) {
-    Clipboard *c=CLIP;
-    for (int i=0;i<c->size;i=c->parts[i].end) {
-        Part *p=c->parts+i;
-        int turn=p->turn;
-        if (c->rotation) {
-            // Same two/four facings as the native rotate handler.
-            int two=INT(p->def,0x2b4)==7 || FN(B,0x189bf0,P)(p->def);
-            turn=(turn+c->rotation)&(two?1:3);
-        }
-        int u=x+p->x,v=y+p->y,wide=cols(p->def,turn),high=rows(p->def,turn);
-        if (wide<1 || high<1 || u<0 || v<0 || u+wide>INT(room,0x20) || v+high>INT(room,0x24)) return 0;
-        for (int a=u;a<u+wide;a++) for (int b=v;b<v+high;b++) {
-            P tile=FN(P,0xeabf0,P,int,int)(room+8,a,b);
-            if (!tile || PTR(tile,0)) return 0;
-        }
-        P pair[2]={p->item?p->item:p->model,0};
-        Placement test;
-        int oldTurn=INT(w,0xed0);
-        INT(w,0xed0)=turn;
-        FN(Placement*,0xb0290,P,Placement*,P,P*,int,int)(w,&test,room,pair,u,v);
-        INT(w,0xed0)=oldTurn;
-        FN(void,0x6b20,String*)(&test.error);
-        if (!test.ok || test.parent) return 0;
-    }
-    return 1;
-}
+#include "relocate.h"
 // The vanilla component installer propagates PSU efficiency to the rig.
 static void updateEfficiency(P item,double factor) {
     DBL(item,0xd8)=factor;
     for (P a=PTR(item,0x58);a!=PTR(item,0x60);a+=8)
         updateEfficiency(PTR(a,0),factor);
 }
-static void paste(P w,P room,int x,int y) {
+static void paste(P w,P room,int x,int y,int answer) {
     Clipboard *c=CLIP;
     int ru=OPT->ru;
     double shown=c->total;
-    if (!plan(w)) { notify(ru?"Модель недоступна":"Model unavailable"); return; }
-    if (c->total>shown+0.005) {
-        c->mode=0;
-        notify(ru?"Цена изменилась · повторите Ctrl+V":"Price changed · press Ctrl+V again");
-        return;
-    }
-    if (c->total>FN(double,0x1b9bf0,P)(w+0x40)) {
-        notify(ru?"Недостаточно денег":"Insufficient funds"); return;
-    }
-    if (!available(w,room,x,y)) { notify(ru?"Место занято или недоступно":"Invalid or occupied tiles"); return; }
-    for (int i=0;i<c->size;i++) {
-        Part *p=c->parts+i;
-        if (p->item && PTR(p->item,0x58)!=PTR(p->item,0x60)) { i=p->end-1; continue; }
-        if (!p->item) {
-            p->item=buyOne(w,p->model,p->price);
-            if (!p->item) { notify("Purchase stopped"); return; }
+    if (c->cut) {
+        if (!validCut(w,room)) {
+            cancelArea();
+            notify(ru?"Исходный участок изменился":"Source area changed"); return;
         }
+    } else if (!plan(w,0)) { notify(ru?"Модель недоступна":"Model unavailable"); return; }
+    int clear=0,replace=0,blocked=0,choice=1;
+    c->nb=0;
+    for (int i=0;i<c->size;i=c->parts[i].end) {
+        int status=inspect(w,room,c->parts+i,x,y);
+        c->meta[i].status=status;
+        if (status==FREE) clear++;
+        else if (status==REPLACE) replace++;
+        else blocked++;
     }
-    for (int i=0;i<c->size;i++) {
-        Part *p=c->parts+i;
-        if (!p->item) continue;
-        P obj=p->item;
-        PTR(obj,0x28)=p->def;
-        SHORT(obj,0x56)=p->turn;
-        if (p->parent>=0) {
-            FN(void,0xf6070,P,P)(w+0x7f8,obj);
-            SHORT(obj,0x50)=p->x;
-            SHORT(obj,0x52)=p->y;
-            SHORT(obj,0x54)=p->z;
-            FN(void,0x1a13d0,P,P)(c->parts[p->parent].item+0x58,obj);
+    if (!clear && !replace && !c->cut) { notify(ru?"Нет свободных мест":"No valid positions"); return; }
+    if (answer && !replace && !blocked) { notify(ru?"Участок изменился":"Area changed");return; }
+    if (replace || blocked) {
+        PlacePopup *d=POP;
+        U sig=1;
+        for(int j=0;j<c->nb;j++) sig=sig*131+(U)c->blockers[j];
+        for(int j=0;j<c->size;j=c->parts[j].end) sig=sig*131+c->meta[j].status;
+        if (!answer || sig!=d->signature || clear!=d->free || replace!=d->replace ||
+            blocked!=d->blocked || c->nb!=d->n || c->total>d->price+0.005) {
+            d->room=room; d->x=x; d->y=y; d->free=clear; d->replace=replace;
+            d->blocked=blocked;d->n=c->nb;d->shown=0;d->signature=sig;d->price=c->total;
+            OPT->pending=OPT->held=c->request=0;
+            return;
         }
+        choice=answer;
+        if (choice==2) for (int i=0;i<c->size;i=c->parts[i].end)
+            if (c->meta[i].status==REPLACE) c->meta[i].status=FREE;
     }
-    for (int i=0;i<c->size;i++) {
-        Part *part=c->parts+i;
-        if (part->item && part->parent>=0 && INT(part->def,0x230)==11)
-            updateEfficiency(c->parts[part->parent].item,FN(double,0x16cb30,P)(part->def));
+    if (c->cut) {
+        for (int i=0;i<c->size;i=c->parts[i].end)
+            storeRoot(w,c->source,c->parts[i].item);
+    } else {
+        if ((replace || blocked) && !plan(w,1)) { notify(ru?"Модель недоступна":"Model unavailable"); return; }
+        if (c->total>shown+0.005) {
+            c->mode=0;
+            notify(ru?"Цена изменилась · повторите Ctrl+V":"Price changed · press Ctrl+V again");
+            return;
+        }
+        if (c->total>FN(double,0x1b9bf0,P)(w+0x40)) {
+            notify(ru?"Недостаточно денег":"Insufficient funds"); return;
+        }
+        for (int i=0;i<c->size;i++) {
+            Part *p=c->parts+i;
+            if (c->meta[i].status) { i=p->end-1; continue; }
+            if (p->item && PTR(p->item,0x58)!=PTR(p->item,0x60)) { i=p->end-1; continue; }
+            if (!p->item) {
+                p->item=buyOne(w,p->model,p->price);
+                if (!p->item) { notify("Purchase stopped"); return; }
+            }
+        }
+        for (int i=0;i<c->size;i++) {
+            Part *p=c->parts+i;
+            if (!p->item) continue;
+            P obj=p->item;
+            PTR(obj,0x28)=p->def;
+            SHORT(obj,0x56)=p->turn;
+            if (p->parent>=0) {
+                FN(void,0xf6070,P,P)(w+0x7f8,obj);
+                SHORT(obj,0x50)=p->x;
+                SHORT(obj,0x52)=p->y;
+                SHORT(obj,0x54)=p->z;
+                FN(void,0x1a13d0,P,P)(c->parts[p->parent].item+0x58,obj);
+                // Only a new attachment needs mounting. Matching garage
+                // assemblies and cut items already carry their own job state.
+                if (prioritizeWear(p->def))
+                    FN(void,0x1a32a0,P,int,double)(obj+0x70,0,20.);
+            }
+        }
+        for (int i=0;i<c->size;i++) {
+            Part *part=c->parts+i;
+            if (part->item && part->parent>=0 && INT(part->def,0x230)==11)
+                updateEfficiency(c->parts[part->parent].item,FN(double,0x16cb30,P)(part->def));
+        }
+        if (choice==2) for (int j=0;j<c->nb;j++) storeRoot(w,room,c->blockers[j]);
     }
     for (int i=0;i<c->size;i=c->parts[i].end) {
         Part *p=c->parts+i;
+        if (c->meta[i].status) continue;
         P pair[2]={p->item,0};
         FN(void,0x48310,P,P,int)(w+0xeb8,p->item,0);
         // Rotate the held copy like RMB, without cycling to another model.
@@ -321,12 +383,18 @@ static void paste(P w,P room,int x,int y) {
     }
     FN(void,0x29cfe0,P)(PTR(w,0x30));
     c->mode=0;
+    if (c->cut) {
+        cancelArea();
+        notify(blocked?(ru?"Перенесено, остаток в гараже":"Moved, remaining items in garage"):(ru?"Перенесено":"Moved"));
+        return;
+    }
     notify(ru?"Размещено · Ctrl+V для повтора":"Placed · Ctrl+V to repeat");
 }
 // drawFacilityBackground snaps the displayed cursor to the object's
 // origin. For multi-cell hits it also records the precise grid coordinates
 // at 0x76d1a and 0x76d21. Empty tiles may retain a previous hit.
 static Rect pointedCell(P w) {
+    if (POP->room) return (Rect){POP->x,POP->y,1,1};
     Rect hit=*(Rect*)(w+0xd78);
     if (hit.x>=0 && hit.y>=0 && (hit.w>1 || hit.h>1)) {
         int x=INT(w,0xecc),y=INT(w,0xec8);
@@ -348,8 +416,8 @@ static int clipAction(P w,P room,int action) {
     Clipboard *c=CLIP;
     int req=c->request,ru=OPT->ru;
     c->request=0;
-    if (PTR(w,0xeb8) || w[0x10b8]) { c->mode=0; return 0; }
-    if (action==2 && c->mode) { c->mode=c->frames=0; return 1; }
+    if (PTR(w,0xeb8) || w[0x10b8]) { cancelArea(); return 0; }
+    if (action==2 && c->mode) { cancelArea(); return 1; }
     if (!FN(B,0x1cc300,P)(w+0x40)) return 0;
     if (c->mode==PREVIEW && (OPT->pending & ROTATE)) {
         OPT->pending&=~ROTATE;
@@ -357,20 +425,23 @@ static int clipAction(P w,P room,int action) {
     }
     Rect cell=pointedCell(w);
     int x=cell.x,y=cell.y;
-    if (req==6 && c->mode!=SELECTING) {
+    if ((req==6 || req==27) && (c->mode!=SELECTING || c->cut!=(req==27))) {
+        cancelArea();
+        c->cut=req==27;
+        c->size=0;
         c->mode=SELECTING; c->firstRoom=room; c->left=x; c->top=y;
         c->frames=0;
-    } else if (c->mode==SELECTING && (action==1 || req==6)) {
+    } else if (c->mode==SELECTING && (action==1 || req==6 || req==27)) {
         snapshot(room,x,y);
         return 1;
     } else if (req==25 && !c->size) {
         notify(ru?"Сначала скопируйте участок · Ctrl+C":"Copy an area first · Ctrl+C");
     } else if (req==25 && c->size) {
         c->mode=c->frames=0;
-        if (!plan(w)) notify(ru?"Модель недоступна":"Model unavailable");
+        if (!c->cut && !plan(w,0)) notify(ru?"Модель недоступна":"Model unavailable");
         else c->mode=PREVIEW;
     } else if (c->mode==PREVIEW && action==1) {
-        paste(w,room,x,y);
+        paste(w,room,x,y,0);
         return 1;
     }
     return 0;
@@ -379,6 +450,7 @@ static int clipAction(P w,P room,int action) {
 // order. Substitute a rectangle only while drawing, never during picking.
 API int areaCursor(P w,P cam,P room,int col,int row) {
     Clipboard *c=CLIP;
+    if (!c->mode) return FN(int,0x995f0,P,P,P,int,int)(w,cam,room,col,row);
     Rect *cursor=(Rect*)(w+0xd78);
     Rect saved=*cursor;
     if (c->mode && saved.x>=0 && saved.y>=0 && !PTR(w,0xeb8)) {
@@ -399,7 +471,7 @@ static void clipStatus(P w) {
     Clipboard *c=CLIP;
     if (!c->mode && !c->frames) return;
     int ru=OPT->ru;
-    char buf[240], *p=buf;
+    char buf[320], *p=buf;
     if (c->frames) { c->frames--; append(p,c->message); }
     else if (c->mode==SELECTING) {
         p=append(p,ru?"ЛКМ · второй угол   ":"Click opposite corner   ");
@@ -422,16 +494,20 @@ static void clipStatus(P w) {
             }
         }
         p=append(p,ru?"   Объектов ":"   Objects "); p=digits(p,c->roots,0);
-        p=append(p,ru?"   Докупить ":"   Buy "); p=digits(p,c->purchased,0);
-        p=append(p,"   ~"); p=digits(p,(U)(c->total+0.5),1);
-        append(p,ru?"   ЛКМ · вставить / ПКМ · отмена":"   LMB · place / RMB · cancel");
+        if (c->cut) append(p,ru?"   ЛКМ · перенести / ПКМ · отмена":"   LMB · move / RMB · cancel");
+        else {
+            p=append(p,ru?"   Докупить ":"   Buy "); p=digits(p,c->purchased,0);
+            p=append(p,"   ~"); p=digits(p,(U)(c->total+0.5),1);
+            append(p,ru?"   ЛКМ · вставить / ПКМ · отмена":"   LMB · place / RMB · cancel");
+        }
     }
     line(PTR(w,0x30),buf,18,42,1200,1);
 }
 
 static void clearSession(void) {
+    WALL->map=WALL->room=0; WALL->drag=0;
     CLIP->mode=CLIP->size=CLIP->request=CLIP->frames=CLIP->previewReady=0;
-    EX->coin=EX->searched=0;
+    POP->room=0;cancelArea(); EX->zoom=0; EX->coin=EX->searched=0;
     for (int i=0;i<4;i++) BUTTONS[i].w=0;
     EX->contributors=EX->salary=0;
 }

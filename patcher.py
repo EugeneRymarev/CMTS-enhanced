@@ -9,8 +9,9 @@ import sys
 import tempfile
 
 import cmts531 as game
+import textures
 
-VERSION = "0.1.16"
+VERSION = "0.1.17"
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -83,7 +84,7 @@ def read_known(path, optional=False):
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise PatchError(tr("Expected a regular file without links",
                             "Нужен обычный файл без ссылок") + f" — {path}")
-    if info.st_size > game.ORIGINAL_SIZE + 3072 + 0x12000 + 0x20000:
+    if info.st_size > game.ORIGINAL_SIZE + 0x60000:
         raise PatchError(tr("Unsupported file size", "Неподдерживаемый размер файла") + f" — {path}")
     data = path.read_bytes()
     if game.identify(data) is None:
@@ -149,6 +150,15 @@ def restore(path):
     print(tr("Restored", "Восстановлено"), path, f"({label(game.identify(backup))})")
 
 
+def install_graphics(dest, wanted):
+    if wanted not in game.WITH_TOOLS.values():
+        return
+    custom = textures.install(dest.parent)
+    for file in custom:
+        print(tr("Kept existing custom texture", "Сохранена пользовательская текстура"), file)
+    print(tr("Graphics settings: Esc > Graphics HD / SD", "Графика в игре: Esc > Графика HD / SD"))
+
+
 def apply(source, request, *, output=None):
     if request not in game.MODES:
         raise PatchError(tr("Invalid selection", "Некорректный выбор"))
@@ -168,6 +178,7 @@ def apply(source, request, *, output=None):
     existing = game.identify(old) if old is not None else game.ORIGINAL
     wanted = game.combine(current, existing, request)
     if old is not None and wanted == existing:
+        install_graphics(dest, wanted)
         print(tr("Already applied. No changes.", "Уже применено. Изменений нет."),
               dest, f"({label(existing)})")
         return
@@ -185,6 +196,7 @@ def apply(source, request, *, output=None):
         ensure_backup(source, original)
     if read_known(source) != original:
         raise PatchError(tr("Input changed during patching", "Входной файл изменился во время работы"))
+    install_graphics(dest, wanted)
     publish(dest, result, old, source.stat().st_mode)
     print(tr("Verified", "Проверено"), dest, f"({label(wanted)})")
     print("SHA-256", game.SHA256[wanted])
@@ -195,6 +207,8 @@ def menu(can_restore=False):
     print(tr("  1. All features", "  1. Всё"))
     print(tr("     Includes controls, staff transfers, copying, Shift purchases, research, hiring and market tools.",
              "     Также управление, перевод сотрудников, копирование, покупки с Shift, исследования, найм и рынок."))
+    print(tr("     Includes HD textures and in-game HD/SD selection.",
+             "     Включает HD-текстуры и переключение HD/SD в игре."))
     for number, feature in MENU.items():
         if feature != game.ALL:
             title = label(feature)

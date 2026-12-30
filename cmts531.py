@@ -16,6 +16,7 @@ import legacy0112
 import legacy0113
 import legacy0114
 import legacy0115
+import legacy0116
 
 ORIGINAL = "original"
 TEXT = "text"
@@ -85,8 +86,10 @@ AREA_TOOLS = {k: k + "-tools-v0112" for k in WITH_TOOLS}
 ROTATE_TOOLS = {k: k + "-tools-v0113" for k in WITH_TOOLS}
 LIMIT_TOOLS = {k: k + "-tools-v0114" for k in WITH_TOOLS}
 CELL_TOOLS = {k: k + "-tools-v0115" for k in WITH_TOOLS}
+PREVIEW_TOOLS = {k: k + "-tools-v0116" for k in WITH_TOOLS}
 TOOL_VERSIONS = (
-    (16, WITH_TOOLS, tools531.RESULTS),
+    (17, WITH_TOOLS, tools531.RESULTS),
+    (16, PREVIEW_TOOLS, legacy0116.RESULTS),
     (15, CELL_TOOLS, legacy0115.RESULTS),
     (14, LIMIT_TOOLS, legacy0114.RESULTS),
     (13, ROTATE_TOOLS, legacy0113.RESULTS),

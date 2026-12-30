@@ -326,20 +326,20 @@ class ControlsTests(unittest.TestCase):
         self.stub(0x294bf0, lambda: drawn.append(self.read_string(self.r('RDX'))) or self.dst)
         self.stub(0x6b20, lambda: 0)
         self.stub(0x2947e0, lambda: 1)
+        self.stub(0x1eece0, lambda: self.number(.00049))
+        self.put(self.w+64, 'dd', 1, 490)
         for t in (1000, 1100, 1600, 900):
             self.put(self.w+0x70, 'd', t)
             self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
         self.assertEqual(samples, [self.obj]*3)
-        self.assertEqual(drawn, ['Circulating  123,456,789']*4)
+        self.assertEqual(drawn, ['Circulating  123,456,789   Available to buy  1,000,000']*4)
         self.put(ui+16, 'I', 2)
         self.put(ui+80, 'd', 245015)
-        self.put(self.w+64, 'dd', 1, 1e6)
-        self.stub(0x1eece0, lambda: self.number(.00049))
         self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
         self.assertEqual(drawn[-1], 'Circulating  123,456,789   Available to buy  245,000')
         self.put(ui+16, 'I', 3)
         self.run_hook(0x9c4ce, ui, 0, panel, 0, self.obj, 12)
-        self.assertEqual(drawn[-1], 'Circulating  123,456,789')
+        self.assertEqual(drawn[-1], 'Circulating  123,456,789   Available to buy  1,000,000')
 
     def test_research_uses_active_jobs_and_individual_speed(self):
         gs, room, people = self.w+64, self.src, self.ev
@@ -629,7 +629,7 @@ class ControlsTests(unittest.TestCase):
         for i, scan in enumerate(scans):
             self.capture(i, scan)
         self.assertEqual(list(self.labels.values()), ['E', 'F', 'Up', 'Left', 'Down', 'Right'])
-        self.assertEqual(self.saved, struct.pack('<I6B', 0x434d5407, *scans))
+        self.assertEqual(self.saved, struct.pack('<I6B6B', 0x434d5407, *scans, 0, 0, 71, 1, 0, 0))
         self.cpu.mem_write(self.opt, bytes(80))
         native = []
         self.stub(0xc44b0, lambda: native.append(self.r('EDX')))
@@ -659,7 +659,7 @@ class ControlsTests(unittest.TestCase):
             self.run_hook(site, self.menu, mouse)
             self.assertEqual(self.labels, dict(enumerate('QRWASD')))
             self.assertEqual(self.get(self.opt+2, 'H'), 0)
-            self.assertEqual(self.saved, struct.pack('<I6B', 0x434d5405, 20, 21, 26, 4, 22, 7))
+            self.assertEqual(self.saved, struct.pack('<I6B6B', 0x434d5405, 20, 21, 26, 4, 22, 7, 0, 0, 71, 1, 0, 0))
             self.cpu.mem_write(self.opt, bytes(80))
             self.assertEqual(self.key(26), 0)
             self.key(26, up=True)
@@ -734,6 +734,8 @@ class ControlsTests(unittest.TestCase):
         self.stub(0x294bf0, lambda: 234)
         self.stub(0x6b20, lambda: 0)
         self.stub(0x3c0d0, lambda: 0)
+        for fn in (0x292630, 0x2c8211, 0x2947e0):
+            self.stub(fn, lambda: 1)
         checked = []
 
         def row():
@@ -745,8 +747,8 @@ class ControlsTests(unittest.TestCase):
         self.stub(0x70e0, row)
         self.put(self.ev, 'I', 80)
         self.run_hook(0xf963d, 0, settings+0x20, 20, self.ev, 250, 1, 0, 0, 0)
-        self.assertEqual(checked, [1, 0, 0, 0])
-        self.assertEqual(self.get(self.ev, 'I'), 172)
+        self.assertEqual(checked, [1, 0, 0, 0, 0, 0])
+        self.assertEqual(self.get(self.ev, 'I'), 241)
         for y, mask in [(103, 1), (128, 3), (150, 7), (107, 6)]:
             self.put(self.ev, 'ii', 21, y)
             self.run_hook(0x25434, self.w, self.ev, 1)
@@ -767,3 +769,24 @@ class ControlsTests(unittest.TestCase):
         self.key(20)
         self.assertEqual(self.get(self.opt+1, 'B'), 6)
         self.assertEqual(self.get(self.opt+2, 'B'), 0)
+
+        # The graphics submenu takes the same space as the six added rows.
+        def click(x, y):
+            self.put(self.ev, 'ii', x, y)
+            self.run_hook(0x25434, self.w, self.ev, 1)
+
+        click(25, 176)
+        click(25, 198)
+        self.assertEqual(self.saved[10:12], bytes([1, 1]))
+        click(25, 220)
+        self.put(self.ev, 'I', 80)
+        self.run_hook(0xf963d, 0, settings+0x20, 20, self.ev, 250, 1, 0, 0, 0)
+        self.assertEqual(self.get(self.ev, 'I'), 241)
+        for i in range(12):
+            click(25 + (i % 2) * 125, 108 + 138 * (1 + i // 2) // 7)
+            self.assertEqual(int.from_bytes(self.saved[14:16], 'little'), (2 << i) - 1)
+        click(120, 108)
+        self.assertEqual(self.saved[14:16], bytes(2))
+        click(220, 108)
+        self.assertEqual(self.saved[14:16], b'\xff\x0f')
+        self.assertEqual(self.saved[10:12], bytes([1, 1]))

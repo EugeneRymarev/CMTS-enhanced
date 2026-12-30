@@ -7,7 +7,8 @@ typedef struct {
     int contributors;
     double finish, sampled, circulation, start;
     P coin;
-    P searched;
+    P searched,scale;
+    int zoom;
 } Extras;
 #define EX ((Extras*)(base()+0x436600))
 
@@ -89,7 +90,9 @@ static void refreshSearch(P hr) {
     // market, start a new scouting timer or change the requested skills.
     P gs=PTR(hr,0);
     if (EX->searched!=hr) return;
-    int scout=FN(int,0x1baba0,P)(gs);
+    // Match HRUI's search call at 0x1a508e. The optional Person** is
+    // written when a staff member has scouting skill. We only need the level.
+    int scout=FN(int,0x1baba0,P,P*)(gs,(P*)0);
     INT(hr,0x16c)=INT(hr,0x178)=-1;
     PTR(hr,0x2c0)=PTR(hr,0x2b8);
     for (P a=PTR(gs,0x340);a!=PTR(gs,0x348);a+=8) {
@@ -100,10 +103,10 @@ static void refreshSearch(P hr) {
 }
 // Match the purchase checks at 0x2891b and 0x2895b. The exchange
 // records a coin-specific position limit when the buy form opens.
-static double buyLimit(P ui,P coin,double price) {
+static double buyUpTo(P ui,P coin,double price,double ceiling) {
     P gs=PTR(ui,0x3b8);
     if (!gs || !coin || !(price>0)) return 0;
-    double available=DBL(ui,0x50)-DBL(coin,0x88);
+    double available=ceiling-DBL(coin,0x88);
     double cost=price*(1.0+DBL(gs,0x38));
     double funds=DBL(gs,8);
     if (!(available>0 && cost>0 && funds>0 && DBL(gs,0)>0)) return 0;
@@ -123,6 +126,7 @@ static double buyLimit(P ui,P coin,double price) {
     if (n>available) n=available;
     return n;
 }
+static double buyLimit(P ui,P coin,double price) { return buyUpTo(ui,coin,price,DBL(ui,0x50)); }
 static double currentLimit(P ui,P coin) {
     P gs=PTR(ui,0x3b8);
     if (!gs || !coin) return 0;
@@ -136,6 +140,7 @@ API void maximum(P ui) {
     DBL(ui,0x48)=currentLimit(ui,coin);
 }
 API void wheel(P w,P camera,int delta) {
+    if (PTR(base(),0x436800)) return;
     P ui=w+0x16d0, input=w+0x10b8, hr=w+0x22d8;
     P callback=input[0]?PTR(input,0x210):0;
     int editor=callback && PTR(callback,0)==base()+0x344690 && PTR(callback,8)==w;
@@ -211,15 +216,16 @@ API int coinInfo(P ui,P cam,Rect *panel,P pos,P coin,int pad) {
         char buf[160], *p=append(buf,OPT->ru?"В обороте  ":"Circulating  ");
         p=digits(p,(U)e->circulation,1);
         int buy=INT(ui,16)==2;
-        double limit=buy?currentLimit(ui,coin):0;
-        if (buy) {
+        double limit=buy?currentLimit(ui,coin):buyUpTo(ui,coin,
+            FN(double,0x1eece0,P,double)(coin,now),e->circulation*0.9-DBL(coin,0x90));
+        {
             p=append(p,OPT->ru?"   Доступно для покупки  ":"   Available to buy  ");
             formatAmount(p,limit,1);
         }
         int x=panel->x+pad*2+FN(int,0xa3f20,P)(ui+0x308)+30;
         int width=panel->x+panel->w-x-32;
         int drawn=line(PTR(ui,8),buf,x,panel->y+124,width,0);
-        if (!drawn && buy) {
+        if (!drawn) {
             p=append(buf,OPT->ru?"В обороте ":"Supply ");
             p=digits(p,(U)e->circulation,0);
             p=append(p,OPT->ru?"   Доступно ":"   Buy ");

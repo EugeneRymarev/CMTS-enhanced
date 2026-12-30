@@ -2,11 +2,18 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.16 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.16/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.16)
+**[Download CMTS-enhanced 0.1.17 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.17/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.17)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls, staff transfers, area copying, research estimates, hiring filters and market tools. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
-**New in 0.1.16** · Press **Ctrl+V** to see a translucent copy of the equipment under the pointer. With Rotate enabled, press **R** to check the facing. Left-click to place or right-click to cancel.
+**New in 0.1.17 · HD ×4** — Choose **1** or run `CMTS-enhanced.exe --patch tools`. In the game, press **Esc → Graphics HD / SD**. Switch all graphics at once or choose separately for employees, interface, rooms, furniture, racks and shelves, cooling, ASIC, FPGA, PC cases, PC parts, GPUs and CPUs. HD is the default. The game saves your choices between sessions.
+
+- **Large farms.** Zoom out two more steps. In the pause menu you can disable equipment animations permanently or only while zoomed out.
+- **Moving equipment.** Press **Ctrl+X** on one corner and click the opposite corner. Rotate the preview with **R** if enabled. Left-click to move or right-click to cancel. If some items cannot fit, the game asks before sending them to the garage. **Ctrl+V** offers partial placement or replacement where possible. Reused, fully assembled garage racks keep the installation state of their contents.
+- **Walls.** Hold **Alt** and drag the base of a wall with the left mouse button. Check the materials and cost before releasing. Right-click or press Esc to cancel. Allow time for construction.
+- **Market and hiring.** The market always shows the available purchase quantity and marks wheel input. The update fixes a crash when filtering candidates by salary.
+
+**Texture files.** The Windows patcher includes [three HD atlases](gfx/hd4x). It adds missing files to `gfx/hd4x` next to the output EXE and preserves existing custom textures. When using a separate output folder, copy that directory tree with the EXE. Restore rolls back the EXE only. The original game ignores the remaining HD files.
 
 ![Ctrl+V shows the layout and facing of each unit inside the selection](docs/compare/en-01.png)
 
@@ -30,7 +37,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1–0.1.15?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
+**Upgrading from 0.1–0.1.16?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -71,7 +78,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.16.zip), extract it and open PowerShell in the directory containing `patcher.py`, `cmts531.py`, `cases531.py`, `tools531.py`, `legacy018.py`, `legacy019.py`, `legacy0110.py`, `legacy0111.py`, `legacy0112.py`, `legacy0113.py`, `legacy0114.py` and `legacy0115.py`. Running the script needs no external packages. All options above also work with Python.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.17.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep all Python modules and `gfx/hd4x` together. Running the script needs no external packages.
 
 ```powershell
 python .\patcher.py --lang en
@@ -605,15 +612,15 @@ $env:CMTS_ORIGINAL = $game
 python -m unittest discover -s tests -v
 ```
 
-The integration test checks different patch orders, repeated application and separation of the features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, assets, translation or saves.
+The integration test checks different patch orders, repeated application and separation of the features in the original code section. It skips when `CMTS_ORIGINAL` is unset. The repository contains no game executable, translation or saves.
 
 To run the optional garage, power and transfer tests, install `unicorn==2.1.4` with pip and rerun the test suite. These tests exercise grouping, wear labels, selective power control and component transfers with synthetic items and need no game files.
 
 ### Building the Windows x64 executable
 
-Version 0.1.16 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.17 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
-python -m PyInstaller --clean --onefile --console --noupx --name CMTS-enhanced --version-file windows-version.txt patcher.py
+python -m PyInstaller --clean --onefile --console --noupx --name CMTS-enhanced --version-file windows-version.txt --add-data "gfx/hd4x:gfx/hd4x" patcher.py
 ```
