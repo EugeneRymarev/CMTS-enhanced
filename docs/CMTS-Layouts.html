@@ -1,0 +1,567 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CMTS · Планировщик стоек</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1620;color:#ebf2f6;font:15px/1.48 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1450px;margin:auto;padding:27px 3vw 40px}h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:21px}h3{font-size:17px}
+header,nav,.bar,.tiles,.stats,aside,.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header,.bar{justify-content:space-between}
+small,.eyebrow{color:#58e2cb;font-size:12px;letter-spacing:1.6px;font-weight:700;text-transform:uppercase}
+button,input,select{font:inherit;border-radius:7px;border:1px solid #385466;color:inherit;background:#172e3f;padding:7px 12px;cursor:pointer;max-width:100%}button:hover,select:hover,.on{border-color:#5bd9bc;background:#183d43}.on{color:#75f5d5}
+nav{margin:20px 0 22px;gap:8px}nav button{padding:10px 15px;text-align:left}nav span{display:block;font-size:13px;color:#acc6d5}
+p,.legend,aside,footer,.dim{color:#acc2d1}.legend{gap:16px;margin:15px 0;font-size:14px}.legend i{display:inline-block;width:13px;height:13px;vertical-align:-1px;margin-right:6px;border-radius:3px}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:18px}
+article,details,#market{background:#122330;border:1px solid #294254;border-radius:13px;padding:17px;min-width:0}
+.stats{margin:14px 0;justify-content:space-between;gap:5px}.stats b{display:block;font-size:23px;line-height:1.2}.stats span{font-size:13px;color:#aac3d2}.stats div:first-child b{color:#73efd0}
+.map{position:relative;height:clamp(370px,55vh,680px);overflow:auto;background:#0c1924;border-radius:8px}.map svg{display:block;width:100%;height:100%;cursor:crosshair}
+.tiny{font-size:13px;color:#adc7d7;margin:8px 0}aside{margin:8px 0 14px;gap:6px;font-size:14px}
+aside button{font-size:13px;padding:6px 8px}.note{padding:10px 13px;background:#1a3742;border-left:3px solid #4fd0ba;color:#c6e4e5;margin:10px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:9px;margin:8px 0}.row strong{color:#f6d48a}.coords{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.coords button{font-size:13px;padding:5px 9px}details{margin-top:15px}summary{font-weight:600;cursor:pointer}footer{margin-top:16px;font-size:14px}p+p{margin-top:8px}
+#market{margin-bottom:18px}#market input{width:110px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:14px}th{position:sticky;top:0;background:#183244;color:#b2cedc}td,th{padding:7px 10px;border-bottom:1px solid #2b4150}tr:hover td{background:#1a3845;cursor:pointer}td:first-child,th:first-child{text-align:left}
+#list{max-height:280px;overflow:auto;margin-top:10px}.tip{position:fixed;z-index:9;background:#f0faf8;color:#102533;padding:7px 12px;border-radius:7px;pointer-events:none;box-shadow:0 3px 10px #0005}
+.full{display:block}.full article{max-width:1150px;margin:auto}.full .map{height:76vh}
+@media(max-width:860px){section{display:block}article{margin-bottom:14px}main{padding:14px}h1{font-size:25px}.stats b{font-size:18px}nav{gap:5px}nav button{padding:6px 8px}}
+@media print{body{print-color-adjust:exact}header button,nav,#market,.hideprint{display:none}main{padding:0}article{break-inside:avoid}.map{height:480px}section{display:grid}button{color:inherit}}
+[hidden]{display:none!important}
+header .bar{justify-content:flex-start;gap:6px}.lang{display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:7px 9px}
+.lang svg{width:24px;height:16px;border-radius:2px}.lang.on{background:#22494a}
+.accent{color:#ff93c0}.corner{display:flex;gap:7px;align-items:center;color:#ffabd0;font-size:14px;margin:0 0 9px}
+.corner:before,.marker:before{content:"◆";color:#ff76b0;margin-right:4px}
+#market summary,#custom summary{cursor:pointer;color:#c4ece8;font-size:17px}
+#custom,#market{padding:13px 16px;margin:14px 0}#custom input{width:85px}#custom label{display:inline-flex;align-items:center;gap:6px}
+#market input{width:134px}#market p{margin-top:7px}#list{max-height:240px}
+.picker{margin:15px 0}.picker button{padding:6px 14px}
+#list button{padding:2px 6px;border:0;background:none;text-align:left}
+#list tr.on{background:#235354}button:focus-visible,select:focus-visible{outline:2px solid #ffce79}
+#tips p,#rules p{margin:8px 0}.stats{align-items:baseline}.stats b{font-size:22px}
+@media print{.lang,#custom,#market,#picker,#door,.tip{display:none!important}.map svg{height:100%!important;width:100%!important}.map{overflow:hidden}article{padding:6px}section{gap:7px}.stats b{font-size:15px}.stats span{font-size:11px}body{font-size:12px}}
+</style>
+<main>
+<header>
+ <div><small>Crypto Miner Tycoon Simulator　/　5.3.1</small><h1 id="heading"></h1></div>
+ <div class="bar">
+  <button class="lang" id="ru" onclick="language('ru')" aria-label="Русский" lang="ru">
+   <svg aria-hidden="true" viewBox="0 0 30 20"><rect width="30" height="20" fill="white"/><rect y="6.67" width="30" height="6.67" fill="#0039a6"/><rect y="13.33" width="30" height="6.67" fill="#d52b1e"/></svg>RU
+  </button>
+  <button class="lang" id="en" onclick="language('en')" aria-label="English" lang="en">
+   <svg aria-hidden="true" viewBox="0 0 30 20"><rect width="30" height="20" fill="#012169"/><path d="M0 0L30 20M0 20L30 0" stroke="white" stroke-width="4"/><path d="M0 0L30 20M0 20L30 0" stroke="#c8102e" stroke-width="1.5"/><path d="M0 10H30M15 0V20" stroke="white" stroke-width="7"/><path d="M0 10H30M15 0V20" stroke="#c8102e" stroke-width="4"/></svg>EN
+  </button>
+  <button id="print" onclick="window.print()"></button>
+ </div>
+</header>
+
+<details id="market" open>
+ <summary id="catalogTitle"></summary>
+ <p id="catalogHelp"></p>
+ <aside>
+  <input id="mw" type="number" min="1"><input id="mh" type="number" min="1"><input id="ma" type="number" min="1">
+  <select id="sort"></select><button id="reset"></button><span id="count"></span>
+ </aside>
+ <div id="list"></div>
+</details>
+<details id="custom">
+ <summary id="customTitle"></summary>
+ <form id="customForm"><aside>
+  <label><span id="labelW"></span><input id="width" type="number" required min="4" max="100" value="20"></label>
+  <label><span id="labelH"></span><input id="height" type="number" required min="4" max="100" value="24"></label>
+  <button id="apply" class="on"></button>
+ </aside></form>
+</details>
+<div class="bar"><h2 id="title"></h2><select id="door"></select></div>
+<p id="desc"></p>
+<div class="legend" id="legend"></div>
+<section id="cards"></section>
+<details open><summary id="how"></summary><div id="tips"></div></details>
+<details><summary id="about"></summary><div id="rules"></div></details>
+<footer id="footer"></footer>
+</main><div id="tip" class="tip" hidden></div>
+<script>
+/* CMTS 5.3.1 market geometry. Each rectangle adds (1) or removes (0) floor.
+   Only the two best rack counts for each default entry are cached. */
+function makeMarket(){
+ const catalog=[]
+ function add(kind,W,H,...rects){
+  const floor=new Uint8Array(W*H)
+  for(const [x,y,w,h,on] of rects)
+   for(let j=y;j<y+h;j++)floor.fill(on,x+j*W,x+w+j*W)
+  const door=[floor.indexOf(1)+1,0,0]
+  catalog.push({W,H,rects,kind,door,area:floor.reduce((a,b)=>a+b,0)})
+ }
+ const r=(x,y,w,h)=>[x,y,w,h,1]
+ for(let tier=0;tier<3;tier++)for(let s=tier*6+6;s<=tier*6+8;s++){
+  add(0,s,s,r(0,0,s,s))
+  for(let b=2*(s-tier-1);b<=2*(s+tier+1);b++){
+   const m=Math.min(s-2*tier-2,Math.floor(b/2)),k=Math.min(m,6),l=b+s
+   add(1,b,s,r(0,0,b,s))
+   add(2,b+2,b+2,r(0,0,b,s),r(0,0,s,b))
+   add(3,s+m+2,l+2,r(0,0,s,l),r(0,0,s+m,s))
+   add(4,b,b,r(m,0,b-m,b),r(0,m,b,b-m))
+   add(5,b,l,r(m,0,b-m,l),r(0,b,b,s))
+   add(6,l+2,s+k+2,r(0,0,l,s),r(s,0,k,s+k))
+   add(7,s+k,l,r(k,0,s,l),r(0,b-k+1,s+k,s))
+   add(8,l+2,s+k+2,r(0,0,l,s),r(b,0,s,s+k))
+   add(9,2*s+2,l+2,r(0,0,2*s,s),r(0,0,s,l),r(0,2*s,s+k,b-s))
+  }
+  const n=2*s+2
+  add(10,n,n,r(0,0,n,n),[s-2,s-2,6,6,0])
+ }
+ add(11,28,38,r(0,0,4,4))
+ return catalog.sort((a,b)=>a.W-b.W||a.H-b.H||a.area-b.area||a.kind-b.kind)
+}
+function leftCorner(p,expanded){
+ // Screen X is proportional to Y - X. Compare indoor tiles before furniture.
+ if(expanded)return [p.W-1,0]
+ const g=roomGrid({...p,obs:[]},false)
+ let best=-Infinity,point
+ for(let y=0;y<p.H;y++)for(let x=0;x<p.W;x++){
+  if(g.floor[g.at(x,y)]&&x-y>best){best=x-y;point=[x,y]}
+ }
+ return point
+}
+
+'use strict'
+function roomGrid(p,expanded){
+ const {W,H,door:[x,y,t]}=p,S=W+2,N=S*(H+2),at=(x,y)=>x+1+(y+1)*S,
+ floor=new Uint8Array(N),furn=[],door=[at(x,y),at(x+(1-t%2),y+t%2)]
+ const cells=([a,b,w,h])=>Array.from({length:w*h},(_,i)=>at(a+i%w,b+Math.floor(i/w)))
+ for(let r of expanded?[[0,0,W,H,1]]:p.rects)for(let j of cells(r))floor[j]=r[4]
+ for(let r of expanded?[]:p.obs||[]){let z=cells(r);furn.push(z);for(let j of z)floor[j]=0}
+ if(!door.every(j=>floor[j]))throw Error('door outside room')
+ return {W,H,S,N,at,floor,door,furn,ds:[-S,-1,S,1]}
+}
+// 1-cell service lanes, non-overlapping 2 x 1 cabinets. Link separated lanes
+// by opening short passages, preferring the same end of each repeated band.
+function layout(g,v,phase,reverse,style){
+ let {W,H,S,N,at,floor,door,furn,ds}=g,A=v?W:H,L=v?H:W,step=v?S:1,cross=v?1:S
+ let fill=new Uint8Array(N),par=new Int32Array(N),n=0
+ const idx=(a,b)=>v?at(a,b):at(b,a)
+ for(let a=0;a<A;a++){
+  let dir=(a+3-phase)%3,off=dir===1?-cross:cross
+  if(!dir)continue
+  for(let b=0,j=idx(a,0);b<L;b++,j+=step)if(floor[j]&&floor[j+off])fill[j]=dir
+ }
+ if(style)for(let a=0;a<A;a++)fill[idx(a,reverse?L-1:0)]=0
+ for(let j of door)fill[j]=0
+ for(let obj of furn){
+  let adj=obj.flatMap(j=>ds.map(d=>j+d)).filter(j=>floor[j])
+  if(adj.length&&adj.every(j=>fill[j]))fill[adj[0]]=0
+ }
+ function root(j){while(par[j]!==j){par[j]=par[par[j]];j=par[j]}return j}
+ function join(i,j){let a=root(i),b=root(j);if(a!==b){par[b]=a;n--}}
+ function open(j){
+  fill[j]=0;par[j]=j;n++
+  for(let d of ds)if(par[j+d])join(j,j+d)
+ }
+ for(let j=0;j<N;j++)if(floor[j]&&!fill[j])open(j)
+ for(let k=1;k<=2&&n>1;k++)for(let i=0;i<L&&n>1;i++){
+  let b=reverse?L-1-i:i
+  for(let a=0,j=idx(0,b);a<A&&n>1;a++,j+=cross){
+   if(!fill[j])continue
+   for(let d of [cross,step]){
+    if(k===2&&!fill[j+d])continue
+    if(par[j-d]&&par[j+k*d]&&root(j-d)!==root(j+k*d)){
+     open(j);if(k===2)open(j+d);break
+    }
+   }
+  }
+ }
+ if(n!==1)return null
+ let strips=[],capacity=0,possible=0
+ for(let a=0;a<A;a++)for(let b=0;b<L;){
+  let j=idx(a,b),side=fill[j]
+  if(!side){b++;continue}
+  let l=1;while(b+l<L&&fill[j+l*step])l++
+  let r=l>>1
+  strips.push({a,b,l,side,r,ac:l%2,dir:v?(side===1?1:3):(side===1?0:2)})
+  possible+=r;capacity+=l;b+=l
+ }
+ let racks=Math.min(possible,Math.floor(capacity*30/67))
+ // Distribute units over the rows. Reuse identical rows as often as possible.
+ let choices=[]
+ for(let s of strips)for(let j=s.ac;j<Math.min(16,s.l-1);j+=2)
+  choices.push({s,c:(j+1)/s.l})
+ choices.sort((a,b)=>a.c-b.c||b.s.side-a.s.side||a.s.a-b.s.a)
+ if(style===2&&possible>racks){
+  let k=possible-racks,t=choices[k-1]
+  while(k<choices.length&&choices[k].c===t.c&&choices[k].s.side===t.s.side)k++
+  if(possible-k>=racks*.955)racks=possible-k
+ }
+ for(let i=0;i<possible-racks;i++){let s=choices[i].s;s.r--;s.ac+=2}
+ let data=[]
+ for(let s of strips){
+  let b=s.b,z=0
+  for(let i=0;i<=s.ac;i++){
+   let end=i===s.ac?s.r:Math.round((i+(s.side===1?.30:.70))*s.r/s.ac)
+   while(z<end){data.push(v?[s.a,b,s.dir]:[b,s.a,s.dir]);z++;b+=2}
+   if(i<s.ac){data.push(v?[s.a,b,4]:[b,s.a,4]);b++}
+  }
+  if(b!==s.b+s.l)throw Error('strip length')
+ }
+ return {v,racks,ac:data.length-racks,data}
+}
+function check(g,p){
+ const {W,H,S,N,at,floor,door,furn,ds}=g,grid=floor.slice(),dq=new Int32Array(N),dist=new Uint16Array(N).fill(65535)
+ let t=0,racks=0,free=0,seen=new Uint8Array(N),rackCells=[]
+ for(let [x,y,d]of p.data){
+  let j=at(x,y),k=j+(d%2?S:1)
+  if(grid[j]!==1||d!==4&&grid[k]!==1)throw Error('overlap')
+  grid[j]=2
+  if(d!==4){grid[k]=2;racks++;rackCells.push(j,k)}
+ }
+ if(racks!==p.racks||p.data.length-racks!==p.ac||p.ac*30<7*racks)throw Error('ratio')
+ dq[t++]=door[0];seen[door[0]]=1
+ for(let h=0;h<t;h++)for(let d of ds){
+  let k=dq[h]+d
+  if(grid[k]===1&&!seen[k]){seen[k]=1;dq[t++]=k}
+ }
+ for(let i=0;i<N;i++)if(grid[i]===1)free++
+ if(t!==free||!door.every(j=>grid[j]===1))throw Error('access')
+ for(let ch of furn)if(!ch.some(j=>ds.some(d=>seen[j+d])))return false
+ t=0
+ for(let [x,y,d]of p.data){
+  let j=at(x,y)
+  if(d===4){
+   if(!ds.some(s=>seen[j+s]))throw Error('AC')
+   dist[j]=0;dq[t++]=j
+  }else if(!seen[j+ds[d]]||!seen[j+ds[d]+(d%2?S:1)])throw Error('exhaust')
+ }
+ let offsets=ds.concat([S+1,S-1,1-S,-S-1])
+ for(let h=0;h<t;h++){
+  let i=dq[h]
+  for(let d of offsets)if(grid[i+d]&&dist[i+d]===65535){dist[i+d]=dist[i]+1;dq[t++]=i+d}
+ }
+ p.max=Math.max(0,...rackCells.map(j=>dist[j]))
+ p.avg=rackCells.reduce((a,b)=>a+dist[b],0)/Math.max(1,rackCells.length)
+ p.free=free
+ return true
+}
+// Partition the plan into repeatable rectangles. Try both paired columns
+// across the aisle and adjacent columns. Each rectangle is self-contained.
+function blocks(p,withLane){
+ let lines=new Map(),groups=new Map(),items=p.data
+ for(let [x,y,d] of items){
+  let a=p.v?x:y,b=p.v?y:x
+  if(!lines.has(a))lines.set(a,[])
+  lines.get(a).push([b,d])
+ }
+ let rs=[]
+ for(let [a,list] of lines){
+  let s
+  for(let [b,d]of list.sort((u,v)=>u[0]-v[0])){
+   if(!s||s.end!==b){s={a,b,end:b,code:''};rs.push(s)}
+   s.code+=String(d);s.end+=d===4?1:(p.v===!!(d%2)?2:1)
+  }
+ }
+ let keys=new Map(rs.map(s=>[[s.a,s.b,s.end].join(),s]))
+ let used=new Set()
+ for(let s of rs.sort((a,b)=>a.a-b.a)){
+  if(used.has(s))continue
+  let pair=keys.get([s.a+(withLane?2:1),s.b,s.end].join())
+  if(pair&&withLane&&lines.get(s.a+1)?.some(([b])=>b>=s.b&&b<s.end))pair=null
+  if(pair)used.add(pair)
+  let code=s.code+(pair?'|'+pair.code:''),a=s.a,b=s.b,w=pair?pair.a-a+1:1,h=s.end-b
+  if(!groups.has(code))groups.set(code,{code,w:p.v?w:h,h:p.v?h:w,places:[],r:code.replace(/[4|]/g,'').length})
+  groups.get(code).places.push(p.v?[a,b]:[b,a])
+ }
+ let sets=[...groups.values()].sort((a,b)=>b.r*b.places.length-a.r*a.places.length||b.places.length-a.places.length)
+ let repeated=sets.reduce((n,s)=>n+s.r*(s.places.length-1),0)
+ return {sets,repeated,steps:sets.length+sets.reduce((n,s)=>n+s.places.length-1,0)}
+}
+function solve(p,expanded){
+ let g=roomGrid(p,expanded),top=[],options=[]
+ for(let v of [true,false]){
+  let best=null
+  for(let phase=0;phase<3;phase++)for(let reverse of [false,true])for(let style of [0,1,2]){
+   let c=layout(g,v,phase,reverse,style)
+   if(!c||!check(g,c))continue
+   let a=blocks(c,false),b=blocks(c,true)
+   let rating=t=>t.repeated-1.6*t.steps-2*t.sets.length
+   Object.assign(c,rating(a)>rating(b)?a:b)
+   c.score=c.racks*10000+rating(c)-c.max*2-c.avg*4
+   options.push(c)
+   if(!best||best.score<c.score)best=c
+  }
+  if(best)top.push(best)
+ }
+ if(p.kind===11&&!expanded&&p.door.join()==='1,0,0'){
+  let data=[[0,0,3],[0,2,3],[2,1,2],[2,3,0],[3,0,4]]
+  let sets=[]
+  for(let [x,y,d] of data){
+   let s=sets.find(a=>a.code===String(d))
+   if(!s){s={code:String(d),r:+(d!==4),w:1+ +(d===0||d===2),h:1+ +(d===1||d===3),places:[]};sets.push(s)}
+   s.places.push([x,y])
+  }
+  let q={data,sets,racks:4,ac:1,repeated:1,mix:true,v:false,score:40000}
+  if(check(g,q)){top.push(q);options.push(q)}
+ }
+ if(!top.length)throw Error('No connected layout '+p.name)
+ top.sort((a,b)=>b.score-a.score)
+ let focus=options.filter(c=>c.racks>=top[0].racks*.955).sort((a,b)=>(b.repeated-2*b.sets.length)-(a.repeated-2*a.sets.length)||b.score-a.score)[0]
+ if(focus.repeated>top[0].repeated&&focus!==top[1]){focus.easy=true;top.push(focus)}
+ return top
+}
+
+const plots=makeMarket()
+// Default entry and fully expanded capacities in makeMarket() order.
+const scores=[
+ [9,9],[11,11],[16,16],[16,16],[21,24],[31,40],[31,40],[33,44],[35,48],[37,48],[38,52],[17,17],
+ [26,31],[37,50],[19,19],[22,22],[21,40],[30,40],[34,40],[40,40],[31,61],[45,61],[33,65],[43,65],
+ [42,65],[35,68],[44,68],[37,72],[46,72],[38,76],[48,76],[50,79],[21,21],[21,21],[25,43],[36,43],
+ [39,43],[43,43],[53,64],[51,70],[23,23],[24,24],[29,29],[29,52],[30,52],[42,52],[36,52],[46,52],
+ [47,52],[52,52],[38,69],[41,72],[44,77],[60,77],[43,81],[47,81],[62,81],[45,85],[49,85],[60,85],
+ [60,85],[47,89],[62,89],[48,93],[64,93],[50,97],[66,97],[68,101],[27,27],[32,32],[30,63],[32,63],
+ [52,63],[54,63],[67,94],[72,99],[27,27],[34,34],[34,67],[37,67],[42,67],[56,67],[54,67],[60,67],
+ [52,94],[56,94],[60,101],[77,101],[60,107],[63,107],[77,107],[62,107],[67,107],[64,114],[66,120],[68,121],
+ [36,36],[41,79],[47,79],[68,79],[88,118],[38,38],[29,60],[30,60],[43,92],[49,92],[81,92],[79,92],
+ [92,92],[72,124],[76,129],[81,135],[102,135],[84,140],[88,145],[131,167],[135,172],[138,178],[142,183],[145,188],
+ [149,194],[153,199],[156,205],[160,210],[30,64],[32,64],[55,97],[97,97],[145,185],[150,193],[150,193],[155,201],
+ [160,209],[161,210],[166,218],[171,225],[172,226],[32,68],[34,68],[68,68],[60,111],[93,111],[111,111],[136,180],
+ [172,215],[176,221],[180,227],[184,233],[188,239],[192,244],[197,250],[201,256],[205,262],[34,71],[36,71],[71,71],
+ [39,82],[42,82],[104,126],[146,201],[36,75],[38,75],[75,75],[75,75],[42,85],[44,85],[93,132],[107,132],
+ [114,132],[136,207],[158,207],[139,216],[155,216],[143,225],[146,226],[150,235],[154,244],[157,244],[161,254],[164,263],
+ [78,78],[81,81],[45,89],[47,89],[102,148],[124,148],[130,148],[177,228],[173,236],[82,82],[86,86],[44,94],
+ [47,94],[94,94],[56,108],[60,108],[105,165],[107,165],[134,165],[141,165],[143,165],[189,251],[156,258],[194,258],
+ [160,265],[190,265],[161,273],[167,280],[171,287],[172,294],[177,301],[182,308],[183,316],[283,337],[289,344],[294,351],
+ [300,359],[305,366],[310,373],[316,380],[321,387],[326,394],[332,402],[337,409],[342,416],[348,423],[85,85],[86,86],
+ [47,97],[49,97],[97,97],[58,107],[62,107],[113,172],[116,172],[145,172],[148,172],[154,172],[202,258],[200,269],
+ [205,279],[305,365],[306,365],[314,376],[321,386],[322,387],[330,398],[338,408],[338,408],[346,419],[354,429],[355,430],
+ [362,441],[370,451],[89,89],[91,91],[101,101],[60,114],[64,114],[122,190],[125,190],[134,190],[159,190],[166,190],
+ [172,190],[175,190],[163,251],[169,259],[174,268],[180,274],[185,282],[223,282],[190,291],[219,291],[190,297],[196,297],
+ [215,297],[194,304],[201,304],[198,313],[206,313],[202,320],[206,327],[210,335],[214,342],[218,350],[222,358],[342,403],
+ [348,411],[354,419],[360,426],[366,434],[372,441],[377,449],[383,457],[389,464],[395,472],[401,480],[407,487],[412,495],
+ [93,93],[97,97],[105,105],[63,121],[66,121],[125,210],[129,210],[137,210],[179,210],[186,210],[188,210],[238,307],
+ [242,315],[238,323],[96,96],[97,97],[109,109],[65,121],[68,121],[134,218],[138,218],[147,218],[191,218],[193,218],
+ [200,218],[205,218],[186,290],[4,302],[190,302],[195,314],[202,314],[252,314],[206,326],[249,326],[211,338],[255,338],
+ [218,338],[222,351],[227,362],[102,102],[113,113],[143,238],[147,238],[158,238],[207,238],[214,238],[271,351],[266,357],
+ [108,108],[117,117],[155,155],[146,260],[150,260],[161,260],[217,260],[229,260],[236,260],[248,260],[218,350],[226,359],
+ [229,368],[235,377],[296,377],[243,385],[291,385],[247,394],[252,403],[260,412],[264,421],[314,421],[121,121],[161,161],
+ [159,269],[171,269],[226,269],[242,269],[311,402],[322,430],[125,125],[166,166],[169,169],[168,291],[181,291],[217,291],
+ [239,291],[248,291],[260,291],[323,423],[314,461],[346,461],[319,471],[343,471],[325,480],[330,489],[335,499],[341,508],
+ [346,517],[351,527],[357,536],[362,545],[368,555],[373,564],[378,574],[171,171],[178,178],[185,316],[222,316],[263,316],
+ [273,316],[375,493],[370,503],[177,177],[177,177],[120,192],[130,192],[192,192],[195,325],[235,325],[239,325],[269,325],
+ [278,325],[282,325],[384,502],[343,517],[390,517],[347,531],[387,531],[352,532],[359,547],[363,561],[368,561],[375,576],
+ [379,591],[384,591],[391,606],[395,620],[400,621],[407,635],[182,182],[185,185],[123,198],[134,198],[198,198],[248,350],
+ [252,350],[294,350],[298,350],[307,350],[410,535],[407,548],[415,556],[188,188],[194,194],[127,205],[137,205],[205,205],
+ [253,377],[258,377],[269,377],[313,377],[324,377],[334,377],[441,570],[436,581],[387,591],[430,591],[391,602],[397,613],
+ [404,624],[408,634],[414,645],[421,656],[426,667],[432,677],[438,688],[443,699],[449,710],[455,720],[193,193],[193,193],
+ [130,210],[141,210],[210,210],[131,225],[145,225],[266,387],[271,387],[283,387],[330,387],[340,387],[344,387],[451,580],
+ [458,596],[455,612],[198,198],[201,201],[134,215],[145,215],[215,215],[137,231],[150,231],[280,414],[285,414],[298,414],
+ [358,414],[362,414],[371,414],[398,414],[364,548],[371,563],[378,571],[385,582],[393,596],[400,604],[407,616],[480,616],
+ [414,629],[477,629],[421,638],[485,638],[428,649],[436,662],[443,672],[450,683],[204,204],[210,210],[137,222],[148,222],
+ [222,222],[140,238],[150,238],[285,443],[290,443],[303,443],[380,443],[390,443],[400,443],[513,652],[507,664],[501,676],
+ [209,209],[210,210],[141,227],[152,227],[227,227],[142,244],[156,244],[158,244],[172,244],[298,454],[304,454],[317,454],
+ [398,454],[407,454],[411,454],[441,454],[396,611],[402,628],[411,629],[418,646],[424,663],[432,664],[524,664],[439,681],
+ [532,681],[445,698],[529,698],[454,698],[461,716],[467,733],[475,733],[482,751],[214,214],[218,218],[145,233],[155,233],
+ [233,233],[148,250],[161,250],[162,254],[176,254],[311,484],[317,484],[332,484],[427,484],[431,484],[441,484],[554,701],
+ [552,716],[560,725],[220,220],[226,226],[148,239],[159,239],[239,239],[150,257],[161,257],[166,264],[180,264],[316,514],
+ [322,514],[338,514],[451,514],[462,514],[471,514],[502,514],[446,690],[450,702],[458,715],[469,728],[473,740],[590,740],
+ [480,753],[583,753],[491,765],[577,765],[496,778],[503,790],[514,803],[518,815],[526,828],[536,840],[226,226],[244,244],
+ [153,263],[167,263],[170,263],[184,263],[329,527],[336,527],[352,527],[470,527],[480,527],[611,771],[608,789],[234,234],
+ [250,250],[158,269],[172,269],[174,273],[188,273],[342,558],[349,558],[367,558],[502,558],[506,558],[633,808],[641,818],
+ [256,256],[161,275],[172,275],[178,282],[192,282],[355,591],[372,591],[528,591],[659,860],[262,262],[182,282],[197,282],
+ [368,604],[386,604],[548,604],[692,886],[186,291],[201,291],[401,638],[190,301],[205,301],[407,674],[261,373],[282,373],
+ [266,381],[288,381],[272,388],[293,388],[277,396],[299,396],[282,419],[306,419],[282,403],[304,403],[285,427],[306,427],
+ [288,411],[309,411],[290,435],[314,435],[293,419],[315,419],[298,443],[322,443],[317,447],[342,447],[299,426],[320,426],
+ [301,451],[322,451],[323,460],[348,460],[304,434],[325,434],[306,459],[330,459],[329,459],[354,459],[309,441],[331,441],
+ [314,467],[338,467],[335,471],[360,471],[315,449],[336,449],[317,475],[338,475],[341,484],[366,484],[320,457],[342,457],
+ [322,483],[347,483],[347,484],[372,484],[325,464],[347,464],[330,491],[355,491],[352,496],[377,496],[333,499],[355,499],
+ [358,508],[383,508],[338,507],[363,507],[364,508],[389,508],[347,515],[371,515],[370,520],[395,520],[376,532],[401,532],
+ [381,532],[407,532],[387,544],[412,544]
+]
+
+const $=id=>document.getElementById(id)
+let lang=navigator.language.toLowerCase().startsWith('ru')?'ru':'en'
+try{let saved=localStorage.getItem('cmts-planner-lang');if(['ru','en'].includes(saved))lang=saved}catch{}
+const tr=(ru,en)=>lang==='ru'?ru:en
+const fmt=n=>n.toLocaleString(tr('ru-RU','en-US'),{maximumFractionDigits:2})
+const coord=([x,y])=>'('+(x+1)+', '+(y+1)+')'
+const arrows=['↑','←','↓','→','❄']
+let cur,choices,mode,opened,selection,placement,zoom,index=-1
+function label(p){
+ const names=tr(['Квадрат','Прямоугольник','Угол с полями','Боковое крыло','Вырез в углу','Широкое крыло','Нижняя пристройка','Уступ слева','Г-образное','Два крыла','Внутренний двор','Участок 4 × 4','Свой прямоугольник'],
+ ['Square','Rectangle','Inset L','Side wing','Cutout corner','Wide wing','Bottom extension','Left step','L-shaped','Two wings','Courtyard','4 × 4 starter plot','Custom rectangle'])
+ return names[p.kind]||p.name
+}
+function language(code){
+ lang=code
+ try{localStorage.setItem('cmts-planner-lang',code)}catch{}
+ localize();catalog();intro();render()
+}
+function localize(){
+ document.documentElement.lang=lang
+ for(let code of ['ru','en']){
+  $(code).classList.toggle('on',code===lang)
+  $(code).setAttribute('aria-pressed',String(code===lang))
+ }
+ $('heading').textContent=tr('Планировщик стоек','Rack planner')
+ document.title='CMTS · '+$('heading').textContent
+ $('print').textContent=tr('Печать / PDF','Print / PDF')
+ $('catalogTitle').textContent=tr('Рынок недвижимости · 748 планировок','Real estate market · 748 layouts')
+ $('catalogHelp').textContent=tr('Введи размеры участка и число клеток внутри помещения. Выбери строку, затем уточни положение входа на плане. В таблице использовано примерное положение двери.',
+ 'Enter the lot dimensions and indoor tile count. Select a row, then set the actual door position on the plan. The table uses a sample entry.')
+ const labels=tr(['Ширина X','Высота Y','Внутри'],['Width X','Height Y','Indoor tiles'])
+ ;['mw','mh','ma'].forEach((id,i)=>{$(id).placeholder=labels[i];$(id).setAttribute('aria-label',labels[i])})
+ const order=Math.max(0,$('sort').selectedIndex)
+ $('sort').innerHTML=tr(['Больше после расширения','Больше до расширения','Больше прирост','Плотнее после расширения'],['Most after expansion','Most before expansion','Largest gain','Highest density after expansion']).map(s=>'<option>'+s+'</option>').join('')
+ $('sort').selectedIndex=order
+ $('sort').setAttribute('aria-label',tr('Сортировка','Sort by'))
+ $('reset').textContent=tr('Сбросить','Reset')
+ $('customTitle').textContent=tr('Свой прямоугольный зал · от 4 до 100 клеток по каждой оси','Custom rectangular room · 4 to 100 tiles on each axis')
+ $('labelW').textContent=labels[0];$('labelH').textContent=labels[1];$('apply').textContent=tr('Рассчитать','Calculate')
+ $('door').setAttribute('aria-label',tr('Положение входа','Door position'))
+ const legend=tr(['Шкаф и выдув','Кондиционер','Проход','Вход','Вне стен'],['Cabinet and exhaust','Air conditioner','Aisle','Door','Outdoors'])
+ $('legend').innerHTML=['#9ab8e3','#44debf','#324b60','#ffd16f','#0c1924'].map((c,i)=>'<span><i style="background:'+c+';border:1px solid #476079"></i>'+legend[i]+'</span>').join('')+'<span class="marker">'+tr('Левый угол в игре','Leftmost corner in game')+'</span>'
+ $('how').textContent=tr('Как повторить схему в игре','How to build this layout')
+ $('about').textContent=tr('Что проверено и как читать числа','Assumptions and checks')
+ const paragraphs=arr=>arr.map(t=>'<p>'+t+'</p>').join('')
+ $('tips').innerHTML=paragraphs(tr([
+ 'Розовая отметка показывает самый левый угол помещения на экране игры. На прямоугольном плане он справа вверху. Отсчёт координат начинается с (1, 1) в левом верхнем углу участка на схеме. В игре рост X идёт вниз-влево, рост Y вниз-вправо.',
+ 'Выбери группу блоков под картой. Бирюзовая рамка обозначает первый образец, жёлтые — повторы. Кнопки координат подсвечивают отдельные позиции. Кондиционеры нумеруются по клеткам от начала линии с единицы. Остальное место на этой линии заполни шкафами по стрелкам.',
+ 'Через Ctrl+C выдели первый блок от одного угла до противоположного включительно. Включи проход в середине блока шириной три клетки. Для каждого повтора нажми Ctrl+V, совмести начало блока с указанной точкой и подтверди ЛКМ. R поворачивает выделение. Вставленные блоки можно копировать вместе.',
+ 'Перед перестройкой сохрани игру в отдельном слоте и освободи место. Следи за автопокупкой недостающих предметов. Для группового копирования нужна соответствующая функция CMTS-enhanced.'
+ ],[
+ 'The pink marker shows the leftmost room corner as seen in game. On a rectangular plan it is at the top right. Tile (1, 1) is the top left of the entire lot on the plan. In game, X increases down-left and Y increases down-right.',
+ 'Select a group below the map. Teal outlines mark the first block and yellow outlines show repeats. Select coordinates to highlight a position. AC positions count tiles from 1 at the start of each line. Fill the remaining space on that line with cabinets facing as shown.',
+ 'Use Ctrl+C to select the first block from corner to corner, including both ends. Include the center aisle of a three-tile-wide block. For each repeat press Ctrl+V, align the start with the shown coordinates and left-click. R rotates the selection. Completed blocks can be copied together.',
+ 'Before rebuilding, save in a separate slot and clear the area. Watch for automatic purchases of missing items. Bulk copying requires the corresponding CMTS-enhanced feature.'
+ ]))
+ $('rules').innerHTML=paragraphs(tr([
+ 'Для сравнения расчёт использует исходные стены и полностью застроенный участок. Обе клетки двери остаются свободными. Стоимость, потребление энергии, рабочие места и время строительства не учитываются.',
+ 'Проверены пересечения, проход от двери к оборудованию и две свободные клетки перед выдувом каждого шкафа. На 30 шкафов приходится минимум семь кондиционеров. Расстояние измерено в клетках с учётом диагоналей. Температуру проверяй в игре.',
+ 'Показаны лучшие найденные схемы по направлениям рядов. Абсолютный максимум не доказан. «Сериями» отдаёт приоритет повторяющимся блокам при потере до 4,5% мест. Для оценки использованы 10 ASIC BTC-01 на шкаф.'
+ ],[
+ 'The comparison uses the initial walls and a fully built lot. Both door tiles stay free. Cost, power demand, workstations and construction time are excluded.',
+ 'Checks cover overlaps, routes from the door to equipment and two clear tiles on the exhaust side of each cabinet. The target is at least seven AC units per 30 cabinets. Distance is measured in tiles including diagonals. Verify temperatures in game.',
+ 'The planner shows the best layouts found for each row direction. A global optimum is not guaranteed. Repeat mode favors reusable blocks while giving up at most 4.5% of capacity. Estimates assume ten BTC-01 ASICs per cabinet.'
+ ]))
+ $('footer').textContent=tr('CMTS 5.3.1　·　Работает автономно. В каталоге 747 вариантов зданий и один специальный участок.','CMTS 5.3.1　·　Works offline. The catalog covers 747 building layouts and one special plot.')
+}
+function svg(p,k,q,group=-1,place=-1,compact=false){
+ let {W,H}=p,T=12,g=roomGrid(p,k),shift=compact?14:21
+ let margin=Math.max(12,Math.min(26,Math.max(W,H)*.58))
+ let txt='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[-shift,-shift,W*T+shift+margin,H*T+shift+2].join(' ')+'">'
+ let box=(x,y,w,h,c,r=0,b='',a=1)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+c+'" opacity="'+a+'" '+b+'/>'
+ txt+='<defs><pattern id="tile'+k+'" width="12" height="12" patternUnits="userSpaceOnUse">'+box(0,0,11.45,11.45,'#30485a',.5)+'</pattern></defs>'
+ for(let [x,y,w,h,b] of k?[[0,0,W,H,1]]:p.rects)txt+=box(x*T,y*T,w*T,h*T,b?'url(#tile'+k+')':'#0c1924')
+ if(!compact)for(let dir of [0,1])for(let i=1;i<=(dir?H:W);i++){
+  if(i!==1&&i%5&&Math.max(W,H)>16)continue
+  txt+='<text x="'+(dir?-10:i*T-6)+'" y="'+(dir?i*T-3:-6)+'" font-family="Segoe UI" font-size="'+(Math.max(W,H)>16?11:7)+'" fill="#adc8d8" text-anchor="middle">'+i+'</text>'
+ }
+ for(let [x,y,w,h]of k?[]:p.obs||[])txt+=box(T*x+1,T*y+1,w*T-2,h*T-2,'#b88d77',1.5)
+ for(let j of g.door)txt+=box((j%g.S-1)*T+.6,(Math.floor(j/g.S)-1)*T+.6,10.8,10.8,'#ffd16f',1)
+ for(let [a,b,d]of q.data){
+  let x=a*T,y=b*T,w=T*(d%2?1:2),h=T*(d%2?2:1)
+  if(d===4)txt+=box(x+.5,y+.5,11,11,'#44debf',2)+'<circle cx="'+(x+6)+'" cy="'+(y+6)+'" r="2.6" stroke="#0d534f" stroke-width="1.6" fill="none"/>'
+  else txt+=box(x+.7,y+.7,w-1.4,h-1.4,'#9ab8e3',1.4)+'<path transform="translate('+(x+w/2)+' '+(y+h/2)+') rotate('+(-d*90)+')" d="M-3.4 1.8 L0 -1.6 L3.4 1.8" stroke="#1b3551" stroke-width="1.8" fill="none"/>'
+ }
+ if(group>=0){
+  let s=q.sets[group]
+  txt+=box(0,0,W*T,H*T,'#041320',0,'',.47)
+  s.places.forEach(([x,y],i)=>{
+   let c=i===0?'#56ffe5':'#ffd16f',on=place===i
+   txt+=box(x*T+1.1,y*T+1.1,s.w*T-2.2,s.h*T-2.2,on?'#fffffa44':'#ffffff12',1,'stroke="'+(on?'white':c)+'" stroke-width="'+(on?3.2:1.8)+'"')
+  })
+ }
+ // Pin the actual room boundary, even if the lot extends past it.
+ const [cx,cy]=leftCorner(p,k),scale=margin/25
+ txt+='<g class="game-left" transform="translate('+((cx+1)*T)+' '+cy*T+') scale('+scale+')" fill="#ff74ac" stroke="#081c2a" stroke-width="1.5"><title>'+tr('Левый угол в игре','Leftmost corner in game')+' '+coord([cx,cy])+'</title><polygon points="0,0 7,-14 21,-14 21,0 7,0 0,0"/><polyline points="13,-11 9,-7 13,-3" fill="none" stroke="#31102b" stroke-width="2.5"/><line x1="10" y1="-7" x2="18" y2="-7" stroke="#31102b" stroke-width="2.5"/></g>'
+ return txt+'</svg>'
+}
+
+function catalog(){
+ let list=plots.map((p,i)=>({...p,i})).filter(p=>['mw','mh','ma'].every((id,i)=>!$(id).value||+$(id).value===[p.W,p.H,p.area][i]))
+ function score(p){const [a,b]=scores[p.i];return [b,a,b-a,b/(p.W*p.H)][$('sort').selectedIndex]}
+ list.sort((a,b)=>score(b)-score(a))
+ $('count').textContent=list.length+tr(' из ',' of ')+plots.length
+ const headings=tr(['Планировка','Клетки','Внутри','Шкафы до','После','Прирост','На 100 кл.'],['Layout','Lot','Indoor','Cabinets before','After','Gain','Per 100 tiles'])
+ $('list').innerHTML='<table><thead><tr>'+headings.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+list.map(p=>{
+  const [a,b]=scores[p.i]
+  return '<tr onclick="choose('+p.i+')" class="'+(p.i===index?'on':'')+'"><td><button>'+label(p)+'</button></td><td>'+p.W+' × '+p.H+'</td><td>'+p.area+'</td><td>'+a+'</td><td>'+b+'</td><td>+'+(b-a)+'</td><td>'+fmt(b*100/(p.W*p.H))+'</td></tr>'
+ }).join('')+'</tbody></table>'
+}
+function choose(i){
+ index=i;cur={...plots[i]}
+ $('market').open=false;$('custom').open=false
+ catalog();refresh()
+}
+function intro(){
+ $('title').textContent=label(cur)+'　·　'+cur.W+' × '+cur.H
+ let delta=cur.W*cur.H-cur.area
+ $('desc').textContent=delta?tr('Расширение добавит '+fmt(delta)+' кл.','Expansion adds '+fmt(delta)+' tiles.'):tr('Вся площадь уже внутри стен.','The entire lot is indoors.')
+ let g=roomGrid(cur,0),ds=[]
+ for(let t of [0,1])for(let j=1;j<(t?cur.H:cur.W)-2;j++){
+  if([-1,0,1,2].every(d=>g.floor[g.at(t?0:j+d,t?j+d:0)]))ds.push(t?[0,j,1]:[j,0,0])
+ }
+ $('door').innerHTML=ds.map(d=>'<option value="'+d+'">'+(d[2]?tr('Вход слева','Left door'):tr('Вход сверху','Top door'))+' '+coord(d)+'</option>').join('')
+ $('door').value=cur.door.join()
+}
+function refresh(){
+ choices=[solve(cur,0),solve(cur,1)]
+ mode=[0,0];opened=-1;selection=[-1,-1];placement=[-1,-1];zoom=[1,1]
+
+ intro();render()
+}
+function recipe(s,q){
+ if(q.mix)return +s.code===4?tr('Кондиционер','AC unit'):tr('Выдув ','Exhaust ')+arrows[+s.code]
+ return s.code.split('|').map((line,i)=>{
+  let d=[...line].find(a=>a!=='4'),n=1,ac=[]
+  for(let a of line){if(a==='4')ac.push(n);n+=a==='4'?1:2}
+  return (q.v?tr('Столбец ','Column '):tr('Ряд ','Row '))+(i?(q.v?s.w:s.h):1)+' '+(d?arrows[d]:'')+'　'+(ac.length?'❄ '+ac.join(', '):tr('без кондиционеров','no AC'))
+ }).join('<br>')
+}
+function card(k){
+ const c=choices[k],q=c[mode[k]],s=q.sets[selection[k]]
+ const name=a=>a.easy?tr('Сериями','Repeat'):a.mix?tr('Смешанная','Mixed'):a.v?tr('Вдоль Y','Along Y'):tr('Вдоль X','Along X')
+ let html='<div class="bar"><small>'+(k?tr('02　После расчистки','02　Fully expanded'):tr('01　В текущих стенах','01　Existing walls'))+'</small><span class="dim">'+fmt(k?cur.W*cur.H:cur.area)+tr(' кл.',' tiles')+'</span></div><aside>'+c.map((a,i)=>'<button class="'+(i===mode[k]?'on':'')+'" onclick="selectPlan('+k+','+i+')">'+name(a)+' · '+a.racks+'</button>').join('')+'</aside>'
+ html+='<div class="stats">'+[[q.racks,tr('шкафов','cabinets')],[q.racks*10,'ASIC'],[q.ac,tr('кондиц.','AC units')],[q.free,tr('своб. кл.','free tiles')]].map(([n,t])=>'<div><b>'+fmt(n)+'</b><span>'+t+'</span></div>').join('')+'</div>'
+ html+='<div class="corner">'+tr('Левый угол в игре','Leftmost corner in game')+'　'+coord(leftCorner(cur,k))+'</div>'
+ html+='<div class="map" id="map'+k+'">'+svg(cur,k,q,selection[k],placement[k])+'</div><div class="row hideprint"><span class="tiny" id="xy'+k+'">'+tr('Наведи курсор на клетку','Point to a tile')+'</span><div><button onclick="scaleMap('+k+')">×'+zoom[k]+' ＋</button> <button onclick="expand('+k+')">'+(opened===k?tr('Обе схемы','Both plans'):tr('Увеличить','Enlarge'))+'</button></div></div>'
+ html+='<p class="tiny">'+tr('До кондиционера в среднем '+fmt(q.avg)+' кл., максимум '+q.max+' кл.','Nearest AC in tiles · average '+fmt(q.avg)+' · maximum '+q.max)+'</p>'
+
+ html+='<h3>'+tr('Сборка по блокам','Block assembly')+'</h3><p>'+tr('Повторы после первых образцов дают ещё '+q.repeated+' из '+q.racks+' шкафов.','Repeats after the initial blocks account for '+q.repeated+' of '+q.racks+' cabinets.')+'</p><aside><button onclick="mark('+k+',-1)" class="'+(!s?'on':'')+'">'+tr('Все','All')+'</button>'+q.sets.map((s,i)=>'<button class="'+(i===selection[k]?'on':'')+'" onclick="mark('+k+','+i+')">'+(i+1)+' · '+s.w+'×'+s.h+'　×'+s.places.length+'</button>').join('')+'</aside>'
+ if(!s)return html+'<p class="tiny">'+tr('Выбери блок, чтобы увидеть места вставки, координаты и порядок сборки.','Choose a block to see its positions, coordinates and assembly steps.')+'</p>'
+ let [x,y]=s.places[0],end=[x+s.w-1,y+s.h-1]
+ html+='<div class="row"><strong>'+tr('Блок ','Block ')+(selection[k]+1)+'　·　'+s.w+' × '+s.h+'</strong><span>'+s.r+tr(' шк. + ',' cabinets + ')+(s.code.split('4').length-1)+tr(' конд.',' AC')+'</span></div>'
+
+ html+='<p>'+tr('Первый блок ','First block ')+coord([x,y])+' — '+coord(end)+'.</p><p class="tiny">'+recipe(s,q)+'</p><p>'+tr('Начало каждого блока, включая первый','Block origins, including the first')+'</p><div class="coords">'+s.places.map((a,j)=>'<button class="'+(j===placement[k]?'on':'')+'" onclick="mark('+k+','+selection[k]+','+j+')">'+coord(a)+'</button>').join('')+'</div>'
+ return html
+}
+function render(){
+ $('tip').hidden=true
+ $('cards').className=opened>=0?'full':''
+ $('cards').innerHTML=[0,1].filter(k=>opened<0||opened===k).map(k=>'<article>'+card(k)+'</article>').join('')
+ for(let k of [0,1]){
+ let el=$('map'+k);if(!el)continue
+ let s=el.firstElementChild;s.style.width=s.style.height=(zoom[k]*100)+'%'
+ s.onpointermove=s.onclick=e=>{
+  let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse()),x=Math.floor(p.x/12),y=Math.floor(p.y/12)
+  if(x<0||y<0||x>=cur.W||y>=cur.H)return
+  let q=choices[k][mode[k]],obj=q.data.find(([a,b,d])=>x>=a&&y>=b&&x<=a+ +(d===0||d===2)&&y<=b+ +(d===1||d===3))
+  let label=coord([x,y])+(obj?obj[2]===4?tr('　Кондиционер','　AC unit'):tr('　Шкаф ','　Cabinet ')+arrows[obj[2]]:'')
+  $('xy'+k).textContent=label;let tip=$('tip');tip.hidden=false;tip.textContent=label;tip.style.left=Math.min(innerWidth-195,e.clientX+15)+'px';tip.style.top=Math.min(innerHeight-50,e.clientY+15)+'px'
+ };s.onpointerleave=()=>$('tip').hidden=true
+ if(placement[k]>=0){
+  let set=choices[k][mode[k]].sets[selection[k]],a=set.places[placement[k]],pt=new DOMPoint(12*(a[0]+set.w/2),12*(a[1]+set.h/2)).matrixTransform(s.getScreenCTM()),b=el.getBoundingClientRect()
+  el.scrollLeft=pt.x-b.left-b.width/2;el.scrollTop=pt.y-b.top-b.height/2
+ }
+ }
+}
+function mark(k,i,j=-1){selection[k]=i;placement[k]=j;render()}
+function selectPlan(k,i){mode[k]=i;selection[k]=placement[k]=-1;render()}
+function scaleMap(k){zoom[k]=zoom[k]%3+1;render()}
+function expand(k){opened=opened===k?-1:k;render()}
+
+$('door').onchange=()=>{cur.door=$('door').value.split(',').map(Number);refresh()}
+for(let id of ['mw','mh','ma','sort'])$(id).oninput=catalog
+$('reset').onclick=()=>{for(let id of ['mw','mh','ma'])$(id).value='';catalog()}
+$('customForm').onsubmit=e=>{
+ e.preventDefault()
+ let W=+$('width').value,H=+$('height').value
+ if(![W,H].every(n=>Number.isInteger(n)&&n>=4&&n<=100))return
+ index=-1;cur={W,H,kind:12,area:W*H,rects:[[0,0,W,H,1]],door:[1,0,0]}
+ $('market').open=false;catalog();refresh()
+}
+localize()
+index=plots.findIndex(p=>p.W===46&&p.H===66)
+cur={...plots[index]}
+catalog();refresh()
+</script></html>
