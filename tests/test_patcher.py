@@ -28,8 +28,7 @@ class FileTests(unittest.TestCase):
         self.samples = {k: ("fixture-" + k).encode() for k in game.SHA256}
         self.source.write_bytes(self.samples["original"])
         hashes = {k: hashlib.sha256(v).hexdigest() for k, v in self.samples.items()}
-        for mock in (patch.object(patcher.textures, "install", return_value=[]),
-                     patch.object(game, "SHA256", hashes),
+        for mock in (patch.object(game, "SHA256", hashes),
                      patch.object(game, "build_target", side_effect=self.fake_build)):
             mock.start()
             self.addCleanup(mock.stop)
@@ -372,7 +371,12 @@ class BuildTests(unittest.TestCase):
         import render531
         for site, expected in render531._sites():
             self.assertEqual(data[site-0xc00:site-0xc00+len(expected)], expected)
-            sites.update(range(site-0x1000, site-0x1000+len(expected)))
+            self.assertEqual(images["all"][site-0xc00:site-0xc00+len(expected)], expected)
+        hd = game.build_target(data, game.HD_TOOLS[game.FULL_017])
+        self.assertEqual(game.build(hd, "all"), images["all"])
+        self.assertEqual(game.build(hd, "tools"), images["all"])
+        self.assertNotIn(b"Graphics HD / SD", images["all"])
+        self.assertNotIn(b"gfx/hd4x", images["all"])
         self.assertLessEqual(both.keys() - (text | garage | power).keys(), sites)
         self.assertEqual(tools531.strip(images["tools"]), data)
         self.assertEqual(cases531.strip(tools531.strip(images["all"])), previous)

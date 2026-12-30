@@ -7,7 +7,8 @@ import textures
 
 
 class AtlasTests(unittest.TestCase):
-    def test_embedded_files(self):
+    @unittest.skipUnless(textures.BUNDLE.exists(), "HD atlases omitted in SD source archives")
+    def test_repository_hd_atlases(self):
         for name, expected in textures.ATLAS.items():
             with self.subTest(name=name):
                 self.assertEqual(textures.digest(textures.BUNDLE / name), expected)

@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.svg text eol=lf
 *.png binary
+/gfx/hd4x export-ignore

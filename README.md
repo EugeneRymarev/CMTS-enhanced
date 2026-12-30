@@ -2,22 +2,27 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.17 for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.17/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.17)
+**[Download CMTS-enhanced 0.1.18 SD for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.18/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.18)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls, staff transfers, area copying, research estimates, hiring filters and market tools. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
-**New in 0.1.17 · HD ×4** — Choose **1** or run `CMTS-enhanced.exe --patch tools`. In the game, press **Esc → Graphics HD / SD**. Switch all graphics at once or choose separately for employees, interface, rooms, furniture, racks and shelves, cooling, ASIC, FPGA, PC cases, PC parts, GPUs and CPUs. HD is the default. The game saves your choices between sessions.
+**Choose your edition.** Both patchers support the same game build. Close the game and select **1** to install all features of your chosen edition.
+
+| Edition | Graphics | Download |
+| --- | --- | --- |
+| **0.1.18 SD** | Original textures. No quality selector. | [8.66 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.18/CMTS-enhanced.exe) |
+| **0.1.17 HD** | HD ×4 with 12 independent switches. | [94.1 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.17/CMTS-enhanced.exe) |
 
 - **Large farms.** Zoom out two more steps. In the pause menu you can disable equipment animations permanently or only while zoomed out.
 - **Moving equipment.** Press **Ctrl+X** on one corner and click the opposite corner. Rotate the preview with **R** if enabled. Left-click to move or right-click to cancel. If some items cannot fit, the game asks before sending them to the garage. **Ctrl+V** offers partial placement or replacement where possible. Reused, fully assembled garage racks keep the installation state of their contents.
 - **Walls.** Hold **Alt** and drag the base of a wall with the left mouse button. Check the materials and cost before releasing. Right-click or press Esc to cancel. Allow time for construction.
 - **Market and hiring.** The market always shows the available purchase quantity and marks wheel input. The update fixes a crash when filtering candidates by salary.
 
-**Texture files.** The Windows patcher includes [three HD atlases](gfx/hd4x). It adds missing files to `gfx/hd4x` next to the output EXE and preserves existing custom textures. When using a separate output folder, copy that directory tree with the EXE. Restore rolls back the EXE only. The original game ignores the remaining HD files.
+**Switching from HD to SD?** Run 0.1.18 and choose **1** or use `--patch tools`. The new game EXE ignores any existing `gfx/hd4x` files. You can keep them. The original backup stays in place. To return to HD, restore a compatible pre-SD backup before running 0.1.17.
 
-![Ctrl+V shows the layout and facing of each unit inside the selection](docs/compare/en-01.png)
+![Same room in SD on the left and HD on the right](docs/compare/sd-hd-41.png)
 
-[See all 39 illustrated comparisons](#before-and-after) · Illustrative diagrams
+[All 54 before and after comparisons](#before-and-after) · [SD and HD](#sd-hd) · [Gameplay changes](#gameplay-17)
 
 ## Quick start
 
@@ -37,7 +42,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1–0.1.16?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
+**Upgrading from 0.1–0.1.17?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -78,7 +83,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.17.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep all Python modules and `gfx/hd4x` together. Running the script needs no external packages.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.18.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep all Python modules together. Running the script needs no external packages.
 
 ```powershell
 python .\patcher.py --lang en
@@ -210,6 +215,140 @@ These adjustments apply to the selected executable in every language. They were 
 In a second inventory after dismantling, 20 of 22 air conditioners had zero wear and formed one stack. The remaining two had separate badges reading `2.66%` and `3.54%`. Both the garage-only and combined patches were tested in an emulator using saved item data.
 
 ## Before and after
+
+<a id="sd-hd"></a>
+
+### 40–44 · SD and HD ×4
+
+The first four comparisons render the original SD and 0.1.17 HD atlases at matching scales. Left is SD, right is HD. The SD release keeps the left-hand appearance.
+
+#### 40. Employees
+
+![Employees](docs/compare/sd-hd-40.png)
+
+| Before | After |
+| --- | --- |
+| SD uses the original character art. | HD ×4 adds detail to faces, hair and clothing in the same poses. |
+
+#### 41. Rooms and hardware
+
+![Rooms and hardware](docs/compare/sd-hd-41.png)
+
+| Before | After |
+| --- | --- |
+| The original room uses SD walls, racks and furniture. | The HD room uses the same floor plan and camera. Compare the wall panels, shelving and desk. |
+
+#### 42. Graphics cards
+
+![Graphics cards](docs/compare/sd-hd-42.png)
+
+| Before | After |
+| --- | --- |
+| Two SD cards with three and two fans. | The HD sprites show individual fan blades and the edges of each shroud. |
+
+#### 43. Interface icons
+
+![Interface icons](docs/compare/sd-hd-43.png)
+
+| Before | After |
+| --- | --- |
+| Garage, market, phone and settings use the original green buttons. | HD gives each symbol its own color on a dark button. |
+
+#### 44. Choose graphics by category
+
+![Choose graphics by category](docs/compare/en-44.svg)
+
+| Before | After |
+| --- | --- |
+| Every category uses SD in the original game and in 0.1.18. | **0.1.17 HD only.** In **Esc → Graphics HD / SD**, pick All HD, All SD or mix 12 categories. The game remembers your choices. |
+
+<a id="gameplay-17"></a>
+
+### 45–54 · Gameplay in both editions
+
+These diagrams illustrate the actions with example values.
+
+#### 45. Equipment animations
+
+![Equipment animations](docs/compare/en-45.svg)
+
+| Before | After |
+| --- | --- |
+| Fans kept spinning even at a distance. | In Esc, freeze equipment animations at all times or only at the two extra zoom levels. In automatic mode they resume as you zoom back in. |
+
+#### 46. Camera zoom
+
+![Camera zoom](docs/compare/en-46.svg)
+
+| Before | After |
+| --- | --- |
+| The previous limit shows only the middle of a large farm in this example. | Zoom out to 75% or 50% of the previous minimum scale. The outline marks the visible area. |
+
+#### 47. Move and rotate a group
+
+![Move and rotate a group](docs/compare/en-47.svg)
+
+| Before | After |
+| --- | --- |
+| Moving three racks took three separate moves. | Press **Ctrl+X** at one corner and click the opposite corner. Rotate with **R** when enabled. Click to move the original items or right-click to cancel. |
+
+#### 48. Paste into a busy room
+
+![Paste into a busy room](docs/compare/en-48.svg)
+
+| Before | After |
+| --- | --- |
+| A single occupied position could stop the entire paste. | The in-game dialog offers free positions only or replacement where allowed. Replaced equipment goes to the garage. Walls stay in place. |
+
+#### 49. Assembled racks from the garage
+
+![Assembled racks from the garage](docs/compare/en-49.svg)
+
+| Before | After |
+| --- | --- |
+| An earlier test build could queue mounting jobs again for an assembled rack. | **Ctrl+V** keeps the mounting state of matching assemblies. Newly attached devices still need installation. |
+
+#### 50. Resize a room
+
+![Resize a room](docs/compare/en-50.svg)
+
+| Before | After |
+| --- | --- |
+| Changing a boundary required laying individual tiles. | Hold **Alt** and drag the foot of a wall. Expanding uses concrete, shrinking uses pavement. Review the cost before releasing. Wait for the builder. |
+
+#### 51. Available to buy
+
+![Available to buy](docs/compare/en-51.svg)
+
+| Before | After |
+| --- | --- |
+| The limit appeared only after opening Buy. | The market also shows it beside circulating supply when browsing or selling. |
+
+#### 52. Mouse wheel hint
+
+![Mouse wheel hint](docs/compare/en-52.svg)
+
+| Before | After |
+| --- | --- |
+| The quantity field gave no clue that scrolling worked. | A mouse icon marks the buy and sell input. For DOGE below $1, one tick adds 100,000 within the available limit. |
+
+#### 53. Salary filter
+
+![Salary filter](docs/compare/en-53.svg)
+
+| Before | After |
+| --- | --- |
+| Changing the maximum could trigger a `getSkillLevel` crash. | **Ctrl + wheel** refreshes the current pool. Candidates asking exactly the maximum remain visible. |
+
+#### 54. When only part of a move fits
+
+![When only part of a move fits](docs/compare/en-54.svg)
+
+| Before | After |
+| --- | --- |
+| Three racks are selected, but only two fit at the destination. | Confirm to move two and store the third in the garage. Cancel to keep all three at their original locations. |
+
+### 01–39 · Earlier releases
 
 The diagrams compare the original game or an earlier patch with 0.1.16. Values are examples. Figures 31–36 use the Russian labels that exposed the layout issues.
 
@@ -618,9 +757,9 @@ To run the optional garage, power and transfer tests, install `unicorn==2.1.4` w
 
 ### Building the Windows x64 executable
 
-Version 0.1.17 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Version 0.1.18 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
-python -m PyInstaller --clean --onefile --console --noupx --name CMTS-enhanced --version-file windows-version.txt --add-data "gfx/hd4x:gfx/hd4x" patcher.py
+python -m PyInstaller --clean --onefile --console --noupx --name CMTS-enhanced --version-file windows-version.txt patcher.py
 ```

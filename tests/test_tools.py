@@ -724,6 +724,16 @@ class ControlsTests(unittest.TestCase):
         self.assertLessEqual(self.run_hook(0x25f027, self.menu)+8*40, 460)
 
     def test_options_render_toggle_save_and_load(self):
+        self.check_settings(hd=False)
+
+    def test_previous_hd_options(self):
+        import legacy0117
+        from unittest.mock import patch
+        with patch.dict(vars(tools531), {k: getattr(legacy0117, k) for k in ("CODE", "CALLS", "BIAS")}):
+            self.setUp()
+            self.check_settings(hd=True)
+
+    def check_settings(self, hd):
         settings = self.w+0x45f8
         self.put(settings+0xd8, 'I', 1)
         self.put(settings+0x10, 'Q', 0x760000)
@@ -748,7 +758,7 @@ class ControlsTests(unittest.TestCase):
         self.put(self.ev, 'I', 80)
         self.run_hook(0xf963d, 0, settings+0x20, 20, self.ev, 250, 1, 0, 0, 0)
         self.assertEqual(checked, [1, 0, 0, 0, 0, 0])
-        self.assertEqual(self.get(self.ev, 'I'), 241)
+        self.assertEqual(self.get(self.ev, 'I'), 241 if hd else 218)
         for y, mask in [(103, 1), (128, 3), (150, 7), (107, 6)]:
             self.put(self.ev, 'ii', 21, y)
             self.run_hook(0x25434, self.w, self.ev, 1)
@@ -778,10 +788,17 @@ class ControlsTests(unittest.TestCase):
         click(25, 176)
         click(25, 198)
         self.assertEqual(self.saved[10:12], bytes([1, 1]))
+        if not hd:
+            # No hidden HD row or active hitbox below the animation options.
+            passthrough = []
+            self.stub(0x3c0d0, lambda: passthrough.append(True) or 0)
+            click(25, 220)
+            self.assertEqual(passthrough, [True])
+            return
         click(25, 220)
         self.put(self.ev, 'I', 80)
         self.run_hook(0xf963d, 0, settings+0x20, 20, self.ev, 250, 1, 0, 0, 0)
-        self.assertEqual(self.get(self.ev, 'I'), 241)
+        self.assertEqual(self.get(self.ev, 'I'), 241 if hd else 218)
         for i in range(12):
             click(25 + (i % 2) * 125, 108 + 138 * (1 + i // 2) // 7)
             self.assertEqual(int.from_bytes(self.saved[14:16], 'little'), (2 << i) - 1)

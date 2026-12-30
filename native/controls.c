@@ -161,7 +161,9 @@ API P pauseLabel(P cache, String *label, int width) {
     OPT->ru=russian(label);
     return FN(P,0x294bf0,P,String*,int)(cache,label,width);
 }
+#ifdef CMTS_HD
 #include "graphics.h"
+#endif
 typedef int (*Check)(P,P,int,int*,int,B,B*,P,Rect*);
 // The native auto-pause row already participates in panel height calculation.
 API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label,Rect *box) {
@@ -172,11 +174,13 @@ API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label
     P assets=PTR(mouse-0x20,0x10);
     int line=*y-y0;
     if(line<=0 || width<1) {o->graphics.w=0;return count;}
+    #ifdef CMTS_HD
     if(o->page) {
         o->graphics=(Rect){x,*y,width,line*6};
         *y+=line*6;
         return count+graphicsPage(o,cam,assets,mouse);
     }
+    #endif
     String font={"contextMenu",11,15};
     P cache=FN(P,0x2984c0,P,String*,B)(assets,&font,1);
     for (int i=0;i<OPTION_ROWS;i++) {
@@ -191,9 +195,13 @@ API int settings(P cam,P mouse,int x,int *y,int width,B checked,B *hover,P label
         if (i>=3) o->effects[i-3]=hit; else o->rows[i]=hit;
         FN(void,0x6b20,String*)(&s);
     }
+    #ifdef CMTS_HD
     o->graphics=(Rect){x,*y,width,line-2};
     *y+=line;
     return count+graphicsPage(o,cam,assets,mouse);
+    #else
+    return count;
+    #endif
 }
 // Use the rectangles that were actually drawn, including translated widths.
 #define BUTTONS ((Rect*)(base()+0x436580))
@@ -229,11 +237,13 @@ API B settingsClick(P w,P pos,int action) {
         return result;
     }
     if (action==1 && INT(w,0x46d0)==1 && !w[0x468a] && pos) {
+        #ifdef CMTS_HD
         if(graphicsClick(o,pos)){
             FN(void,0x29c9b0,P)(PTR(w,0x30));
             return 1;
         }
         if(o->page)return FN(B,0x3c0d0,P,P,int)(w,pos,action);
+        #endif
         for (int i=0;i<OPTION_ROWS;i++) {
             Rect r=i>=3?o->effects[i-3]:o->rows[i];
             int dx=INT(pos,0)-r.x, dy=INT(pos,4)-r.y;
