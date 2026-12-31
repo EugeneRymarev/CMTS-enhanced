@@ -8,8 +8,8 @@ import tempfile
 
 
 ATLAS = {
-    'build.png': 'b5282dfe818b8dede676669eed7138c18d0ef8b5755f42e4816401ece41ddcdd',
-    'pack.png': '81fe031ac796a6f21ae331f14c92cdaf63725cf4abb3220a121877a2190252a1',
+    'build.png': 'b7f019e530dc6b674ec36a218babe2855001fe9e7802e7e4c5d72a2323197495',
+    'pack.png': '02fcb96d1a1c8e420e55723b7343cb7d1529bbb8d596b4cf5dd97b1ab4931a68',
     'people.png': '23b7c717b8fe06a3a688569c5cc3e7bdf7569b1f35e12aec2dbbe36920871038',
 }
 BUNDLE = Path(__file__).resolve().parent / 'gfx' / 'hd4x'

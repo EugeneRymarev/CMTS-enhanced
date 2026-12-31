@@ -254,6 +254,8 @@ python .\patcher.py --lang ru
 | --- | --- |
 | Гараж, рынок, телефон и настройки обозначены зелёными кнопками. | В HD у каждого значка свой цвет на тёмной кнопке. |
 
+**Обновление значков для 0.1.17 HD.** Крестик теперь по центру, а у стула симметричные спинка и ножки. В опубликованном установщике остались прежние значки. Чтобы обновить их вручную, закройте игру, сохраните копии `gfx/hd4x/build.png` и `gfx/hd4x/pack.png`, затем замените эти файлы на [build.png](https://raw.githubusercontent.com/EugeneRymarev/CMTS-enhanced/main/gfx/hd4x/build.png) и [pack.png](https://raw.githubusercontent.com/EugeneRymarev/CMTS-enhanced/main/gfx/hd4x/pack.png). Оба атласа заменяются целиком. Для SD этот шаг не нужен.
+
 #### 44. Выбор графики по категориям
 
 ![Выбор графики по категориям](docs/compare/ru-44.svg)

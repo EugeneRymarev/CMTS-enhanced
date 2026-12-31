@@ -254,6 +254,8 @@ The first four comparisons render the original SD and 0.1.17 HD atlases at match
 | --- | --- |
 | Garage, market, phone and settings use the original green buttons. | HD gives each symbol its own color on a dark button. |
 
+**Optional update for 0.1.17 HD.** The close button now has a centered X, and the chair icon has a symmetrical back and legs. The published installer still includes the earlier artwork. To use the updated icons, close the game, back up `gfx/hd4x/build.png` and `gfx/hd4x/pack.png`, then replace them with [build.png](https://raw.githubusercontent.com/EugeneRymarev/CMTS-enhanced/main/gfx/hd4x/build.png) and [pack.png](https://raw.githubusercontent.com/EugeneRymarev/CMTS-enhanced/main/gfx/hd4x/pack.png). This replaces both atlases in full. Skip this step for SD.
+
 #### 44. Choose graphics by category
 
 ![Choose graphics by category](docs/compare/en-44.svg)
