@@ -375,10 +375,10 @@ const tr=(ru,en)=>lang==='ru'?ru:en
 const fmt=n=>n.toLocaleString(tr('ru-RU','en-US'),{maximumFractionDigits:2})
 const coord=([x,y])=>'('+(x+1)+', '+(y+1)+')'
 const arrows=['↑','←','↓','→','❄']
-let cur,choices,mode,opened,selection,placement,zoom,index=-1
+let cur,views,choices,mode,opened,selection,placement,zoom,index=-1
 function label(p){
- const names=tr(['Квадрат','Прямоугольник','Угол с полями','Боковое крыло','Вырез в углу','Широкое крыло','Нижняя пристройка','Уступ слева','Г-образное','Два крыла','Внутренний двор','Участок 4 × 4','Свой прямоугольник'],
- ['Square','Rectangle','Inset L','Side wing','Cutout corner','Wide wing','Bottom extension','Left step','L-shaped','Two wings','Courtyard','4 × 4 starter plot','Custom rectangle'])
+ const names=tr(['Квадрат','Прямоугольник','Угол с полями','Боковое крыло','Вырез в углу','Широкое крыло','Нижняя пристройка','Уступ справа','Г-образное','Два крыла','Внутренний двор','Участок 4 × 4','Свой прямоугольник'],
+ ['Square','Rectangle','Inset L','Side wing','Cutout corner','Wide wing','Bottom extension','Right step','L-shaped','Two wings','Courtyard','4 × 4 starter plot','Custom rectangle'])
  return names[p.kind]||p.name
 }
 function language(code){
@@ -414,12 +414,12 @@ function localize(){
  $('about').textContent=tr('Что проверено и как читать числа','Assumptions and checks')
  const paragraphs=arr=>arr.map(t=>'<p>'+t+'</p>').join('')
  $('tips').innerHTML=paragraphs(tr([
- 'Розовая отметка показывает самый левый угол помещения на экране игры. На прямоугольном плане он справа вверху. Отсчёт координат начинается с (1, 1) в левом верхнем углу участка на схеме. В игре рост X идёт вниз-влево, рост Y вниз-вправо.',
+ 'Розовая отметка показывает самый левый угол помещения на экране игры. На плане это верхний левый угол (1, 1). Вправо по схеме — вверх-вправо в игре, вниз — вниз-вправо. Каждая схема начинается от своих стен. При расширении координаты входа могут измениться.',
  'Выбери группу блоков под картой. Бирюзовая рамка обозначает первый образец, жёлтые — повторы. Кнопки координат подсвечивают отдельные позиции. Кондиционеры нумеруются по клеткам от начала линии с единицы. Остальное место на этой линии заполни шкафами по стрелкам.',
  'Через Ctrl+C выдели первый блок от одного угла до противоположного включительно. Включи проход в середине блока шириной три клетки. Для каждого повтора нажми Ctrl+V, совмести начало блока с указанной точкой и подтверди ЛКМ. R поворачивает выделение. Вставленные блоки можно копировать вместе.',
  'Перед перестройкой сохрани игру в отдельном слоте и освободи место. Следи за автопокупкой недостающих предметов. Для группового копирования нужна соответствующая функция CMTS-enhanced.'
  ],[
- 'The pink marker shows the leftmost room corner as seen in game. On a rectangular plan it is at the top right. Tile (1, 1) is the top left of the entire lot on the plan. In game, X increases down-left and Y increases down-right.',
+ 'The pink marker shows the leftmost room corner as seen in game. It is the top-left corner (1, 1) on the plan. Moving right on the plan goes up-right in game. Moving down goes down-right. Each plan starts at its own walls, so door coordinates can change after expansion.',
  'Select a group below the map. Teal outlines mark the first block and yellow outlines show repeats. Select coordinates to highlight a position. AC positions count tiles from 1 at the start of each line. Fill the remaining space on that line with cabinets facing as shown.',
  'Use Ctrl+C to select the first block from corner to corner, including both ends. Include the center aisle of a three-tile-wide block. For each repeat press Ctrl+V, align the start with the shown coordinates and left-click. R rotates the selection. Completed blocks can be copied together.',
  'Before rebuilding, save in a separate slot and clear the area. Watch for automatic purchases of missing items. Bulk copying requires the corresponding CMTS-enhanced feature.'
@@ -435,10 +435,41 @@ function localize(){
  ]))
  $('footer').textContent=tr('CMTS 5.3.1　·　Работает автономно. В каталоге 747 вариантов зданий и один специальный участок.','CMTS 5.3.1　·　Works offline. The catalog covers 747 building layouts and one special plot.')
 }
+// The game projects (x,y) to (y-x, (x+y)/2). Start at its leftmost
+// wall end and walk toward the far corner along the top edge of the plan.
+// Keep game coordinates in the solver. Reflect whole footprints only once.
+function planRoom(p,k){
+ const rects=k?[[0,0,p.W,p.H,1]]:p.rects
+ const walls=rects.filter(r=>r[4])
+ const W=Math.max(...walls.map(([x,y,w])=>x+w))
+ const H=Math.max(...walls.map(([x,y,w,h])=>y+h))
+ const mirror=([x,y,w,h,...tail])=>[W-x-w,y,w,h,...tail]
+ const door=([x,y,t])=>[W-x-(t%2?1:2),y,t]
+ const [x,y]=leftCorner(p,k)
+ return {W,H,rects:rects.map(mirror),obs:k?[]:(p.obs||[]).map(mirror),
+         door:door(p.door),doorPosition:door,corner:[W-1-x,y]}
+}
+function planLayout(room,q){
+ const facing=[0,3,2,1,4]
+ const data=q.data.map(([x,y,d])=>[room.W-x-(d===0||d===2?2:1),y,facing[d]])
+ const sets=q.sets.map(s=>{
+  // Vertical blocks swap columns. Horizontal blocks reverse each row.
+  const lines=s.code.split('|')
+  if(q.v)lines.reverse()
+  const code=lines.map(line=>{
+   const cells=[...line].map(d=>facing[d])
+   return (q.v?cells:cells.reverse()).join('')
+  }).join('|')
+  const places=s.places.map(([x,y])=>[room.W-x-s.w,y])
+                       .sort(([x,y],[a,b])=>y-b||x-a)
+  return {...s,code,places}
+ })
+ return {...q,data,sets}
+}
+
 function svg(p,k,q,group=-1,place=-1,compact=false){
- let {W,H}=p,T=12,g=roomGrid(p,k),shift=compact?14:21
- let margin=Math.max(12,Math.min(26,Math.max(W,H)*.58))
- let txt='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[-shift,-shift,W*T+shift+margin,H*T+shift+2].join(' ')+'">'
+ let {W,H}=p,T=12,g=roomGrid(p,k),shift=compact?20:24
+ let txt='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[-shift,-shift,W*T+shift+2,H*T+shift+2].join(' ')+'">'
  let box=(x,y,w,h,c,r=0,b='',a=1)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+c+'" opacity="'+a+'" '+b+'/>'
  txt+='<defs><pattern id="tile'+k+'" width="12" height="12" patternUnits="userSpaceOnUse">'+box(0,0,11.45,11.45,'#30485a',.5)+'</pattern></defs>'
  for(let [x,y,w,h,b] of k?[[0,0,W,H,1]]:p.rects)txt+=box(x*T,y*T,w*T,h*T,b?'url(#tile'+k+')':'#0c1924')
@@ -461,9 +492,8 @@ function svg(p,k,q,group=-1,place=-1,compact=false){
    txt+=box(x*T+1.1,y*T+1.1,s.w*T-2.2,s.h*T-2.2,on?'#fffffa44':'#ffffff12',1,'stroke="'+(on?'white':c)+'" stroke-width="'+(on?3.2:1.8)+'"')
   })
  }
- // Pin the actual room boundary, even if the lot extends past it.
- const [cx,cy]=leftCorner(p,k),scale=margin/25
- txt+='<g class="game-left" transform="translate('+((cx+1)*T)+' '+cy*T+') scale('+scale+')" fill="#ff74ac" stroke="#081c2a" stroke-width="1.5"><title>'+tr('Левый угол в игре','Leftmost corner in game')+' '+coord([cx,cy])+'</title><polygon points="0,0 7,-14 21,-14 21,0 7,0 0,0"/><polyline points="13,-11 9,-7 13,-3" fill="none" stroke="#31102b" stroke-width="2.5"/><line x1="10" y1="-7" x2="18" y2="-7" stroke="#31102b" stroke-width="2.5"/></g>'
+ const [cx,cy]=p.corner
+ txt+='<g class="game-left" transform="translate('+(cx*T)+' '+(cy*T)+')" fill="#ff74ac" stroke="#081c2a" stroke-width="1"><title>'+tr('Левый угол в игре','Leftmost corner in game')+' '+coord(p.corner)+'</title><polygon points="-18,-14 -14,-18 -7,-11 -4,-14 0,0 -14,-4 -11,-7"/><circle r="2.8"/></g>'
  return txt+'</svg>'
 }
 
@@ -488,16 +518,19 @@ function intro(){
  let delta=cur.W*cur.H-cur.area
  $('desc').textContent=delta?tr('Расширение добавит '+fmt(delta)+' кл.','Expansion adds '+fmt(delta)+' tiles.'):tr('Вся площадь уже внутри стен.','The entire lot is indoors.')
  let g=roomGrid(cur,0),ds=[]
- for(let t of [0,1])for(let j=1;j<(t?cur.H:cur.W)-2;j++){
-  if([-1,0,1,2].every(d=>g.floor[g.at(t?0:j+d,t?j+d:0)]))ds.push(t?[0,j,1]:[j,0,0])
+ for(let t of [0,1])for(let j=0;j<(t?cur.H:cur.W)-1;j++){
+  if([0,1].every(d=>g.floor[g.at(t?0:j+d,t?j+d:0)]))ds.push(t?[0,j,1]:[j,0,0])
  }
- $('door').innerHTML=ds.map(d=>'<option value="'+d+'">'+(d[2]?tr('Вход слева','Left door'):tr('Вход сверху','Top door'))+' '+coord(d)+'</option>').join('')
+ ds.sort((a,b)=>a[2]-b[2]||(a[2]?a[1]-b[1]:b[0]-a[0]))
+ $('door').innerHTML=ds.map(d=>'<option value="'+d+'">'+(d[2]?tr('Вход справа','Right door'):tr('Вход сверху','Top door'))+' '+coord(views[0].doorPosition(d))+'</option>').join('')
  $('door').value=cur.door.join()
 }
 function refresh(){
  choices=[solve(cur,0),solve(cur,1)]
  mode=[0,0];opened=-1;selection=[-1,-1];placement=[-1,-1];zoom=[1,1]
 
+ views=[0,1].map(k=>planRoom(cur,k))
+ choices=choices.map((list,k)=>list.map(q=>planLayout(views[k],q)))
  intro();render()
 }
 function recipe(s,q){
@@ -513,8 +546,8 @@ function card(k){
  const name=a=>a.easy?tr('Сериями','Repeat'):a.mix?tr('Смешанная','Mixed'):a.v?tr('Вдоль Y','Along Y'):tr('Вдоль X','Along X')
  let html='<div class="bar"><small>'+(k?tr('02　После расчистки','02　Fully expanded'):tr('01　В текущих стенах','01　Existing walls'))+'</small><span class="dim">'+fmt(k?cur.W*cur.H:cur.area)+tr(' кл.',' tiles')+'</span></div><aside>'+c.map((a,i)=>'<button class="'+(i===mode[k]?'on':'')+'" onclick="selectPlan('+k+','+i+')">'+name(a)+' · '+a.racks+'</button>').join('')+'</aside>'
  html+='<div class="stats">'+[[q.racks,tr('шкафов','cabinets')],[q.racks*10,'ASIC'],[q.ac,tr('кондиц.','AC units')],[q.free,tr('своб. кл.','free tiles')]].map(([n,t])=>'<div><b>'+fmt(n)+'</b><span>'+t+'</span></div>').join('')+'</div>'
- html+='<div class="corner">'+tr('Левый угол в игре','Leftmost corner in game')+'　'+coord(leftCorner(cur,k))+'</div>'
- html+='<div class="map" id="map'+k+'">'+svg(cur,k,q,selection[k],placement[k])+'</div><div class="row hideprint"><span class="tiny" id="xy'+k+'">'+tr('Наведи курсор на клетку','Point to a tile')+'</span><div><button onclick="scaleMap('+k+')">×'+zoom[k]+' ＋</button> <button onclick="expand('+k+')">'+(opened===k?tr('Обе схемы','Both plans'):tr('Увеличить','Enlarge'))+'</button></div></div>'
+ html+='<div class="corner">'+tr('Левый угол в игре','Leftmost corner in game')+'　'+coord(views[k].corner)+'　·　'+tr('План ','Plan ')+views[k].W+' × '+views[k].H+'</div>'
+ html+='<div class="map" id="map'+k+'">'+svg(views[k],k,q,selection[k],placement[k])+'</div><div class="row hideprint"><span class="tiny" id="xy'+k+'">'+tr('Наведи курсор на клетку','Point to a tile')+'</span><div><button onclick="scaleMap('+k+')">×'+zoom[k]+' ＋</button> <button onclick="expand('+k+')">'+(opened===k?tr('Обе схемы','Both plans'):tr('Увеличить','Enlarge'))+'</button></div></div>'
  html+='<p class="tiny">'+tr('До кондиционера в среднем '+fmt(q.avg)+' кл., максимум '+q.max+' кл.','Nearest AC in tiles · average '+fmt(q.avg)+' · maximum '+q.max)+'</p>'
 
  html+='<h3>'+tr('Сборка по блокам','Block assembly')+'</h3><p>'+tr('Повторы после первых образцов дают ещё '+q.repeated+' из '+q.racks+' шкафов.','Repeats after the initial blocks account for '+q.repeated+' of '+q.racks+' cabinets.')+'</p><aside><button onclick="mark('+k+',-1)" class="'+(!s?'on':'')+'">'+tr('Все','All')+'</button>'+q.sets.map((s,i)=>'<button class="'+(i===selection[k]?'on':'')+'" onclick="mark('+k+','+i+')">'+(i+1)+' · '+s.w+'×'+s.h+'　×'+s.places.length+'</button>').join('')+'</aside>'
@@ -534,7 +567,7 @@ function render(){
  let s=el.firstElementChild;s.style.width=s.style.height=(zoom[k]*100)+'%'
  s.onpointermove=s.onclick=e=>{
   let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse()),x=Math.floor(p.x/12),y=Math.floor(p.y/12)
-  if(x<0||y<0||x>=cur.W||y>=cur.H)return
+  if(x<0||y<0||x>=views[k].W||y>=views[k].H)return
   let q=choices[k][mode[k]],obj=q.data.find(([a,b,d])=>x>=a&&y>=b&&x<=a+ +(d===0||d===2)&&y<=b+ +(d===1||d===3))
   let label=coord([x,y])+(obj?obj[2]===4?tr('　Кондиционер','　AC unit'):tr('　Шкаф ','　Cabinet ')+arrows[obj[2]]:'')
   $('xy'+k).textContent=label;let tip=$('tip');tip.hidden=false;tip.textContent=label;tip.style.left=Math.min(innerWidth-195,e.clientX+15)+'px';tip.style.top=Math.min(innerHeight-50,e.clientY+15)+'px'
@@ -557,7 +590,7 @@ $('customForm').onsubmit=e=>{
  e.preventDefault()
  let W=+$('width').value,H=+$('height').value
  if(![W,H].every(n=>Number.isInteger(n)&&n>=4&&n<=100))return
- index=-1;cur={W,H,kind:12,area:W*H,rects:[[0,0,W,H,1]],door:[1,0,0]}
+ index=-1;cur={W,H,kind:12,area:W*H,rects:[[0,0,W,H,1]],door:[0,0,0]}
  $('market').open=false;catalog();refresh()
 }
 localize()
