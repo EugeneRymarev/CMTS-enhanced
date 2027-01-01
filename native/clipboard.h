@@ -1,7 +1,7 @@
 // Rectangular clipboard. Snapshot only model, hierarchy, slot and facing.
 // A reusable arena is allocated once on the first copy. No pointers to the
 // source items are used for copies. Cuts pin identities until commit.
-enum { MAX_PARTS=65536, SELECTING=1, PREVIEW=2, SAMPLE=3, IMPORT_PLAN=100 };
+enum { MAX_PARTS=65536, SELECTING=1, PREVIEW=2, SAMPLE=3, IMPORT_PLAN=100, IMPORT_EMPTY, USE_EMPTY };
 typedef struct {
     P def, item, model;
     int parent, end;
@@ -424,11 +424,19 @@ static Rect selection(Clipboard *c,Rect cell) {
               (dx<0?-dx:dx)+1,(dy<0?-dy:dy)+1};
     return box;
 }
+static int pasteRequest(int req) {
+    return req==25 || req==IMPORT_PLAN || req==IMPORT_EMPTY || req==USE_EMPTY;
+}
 static void startPaste(P w,int req) {
     Clipboard *c=CLIP;
     int ru=OPT->ru;
-    if (!c->cut && importPlan(w,req==IMPORT_PLAN)) return;
-    if (req==IMPORT_PLAN || c->mode==SAMPLE) return;
+    if (req==USE_EMPTY) {
+        // Enter applies the plan already shown, even if Windows has new text.
+        if (c->mode==SAMPLE && c->layout && !c->cut) previewLayout(w,0,0,1);
+        return;
+    }
+    if (!c->cut && importPlan(w,req)) return;
+    if (req!=25 || c->mode==SAMPLE) return;
     if (!c->size) {
         notify(ru?"Сначала скопируйте участок · Ctrl+C":"Copy an area first · Ctrl+C");
         return;
@@ -444,7 +452,7 @@ API B storageAction(P w,P pos,int action) {
     Clipboard *c=CLIP;
     if (!PTR(w,0xeb8) && !w[0x10b8] && !c->cut) {
         int req=c->request;
-        if (req==25 || req==IMPORT_PLAN) {
+        if (pasteRequest(req)) {
             c->request=0;
             startPaste(w,req);
             if (action) return 1;
@@ -453,7 +461,7 @@ API B storageAction(P w,P pos,int action) {
             if (action==2) { cancelArea(); return 1; }
             // Match World::onMouseActionStorage's close-button and item checks.
             if (action==1 && INT(w,0x8b0) && PTR(w,0xba0)) {
-                selectSample(w,0,PTR(w,0xba0));
+                previewLayout(w,0,PTR(w,0xba0),0);
                 return 1;
             }
         }
@@ -467,10 +475,10 @@ static int clipAction(P w,P room,int action) {
     c->request=0;
     if (PTR(w,0xeb8) || w[0x10b8]) { cancelArea(); return 0; }
     if (action==2 && c->mode) { cancelArea(); return 1; }
-    if (req==25 || req==IMPORT_PLAN) { startPaste(w,req); return 1; }
+    if (pasteRequest(req)) { startPaste(w,req); return 1; }
     if (!FN(B,0x1cc300,P)(w+0x40)) return 0;
     if (c->mode==SAMPLE && req!=6 && req!=27) {
-        if (action==1) selectSample(w,room,PTR(room,0x198));
+        if (action==1) previewLayout(w,room,PTR(room,0x198),0);
         return action!=0;
     }
     if (c->mode==PREVIEW && (OPT->pending & ROTATE)) {
@@ -521,7 +529,7 @@ static void clipStatus(P w) {
     int ru=OPT->ru;
     char buf[320], *p=buf;
     if (c->frames) { c->frames--; append(p,c->message); }
-    else if (c->mode==SAMPLE) append(p,ru?"ЛКМ · шкаф 45U в гараже или помещении   ПКМ · отмена":"Click a 45U cabinet in the garage or room   RMB · cancel");
+    else if (c->mode==SAMPLE) append(p,ru?"Enter · пустые шкафы   ЛКМ · образец 45U в гараже или помещении   ПКМ · отмена":"Enter · empty cabinets   Click a 45U template in the garage or room   RMB · cancel");
     else if (c->mode==SELECTING) {
         p=append(p,ru?"ЛКМ · второй угол   ":"Click opposite corner   ");
         p=digits(p,c->left,0); *p++=','; p=digits(p,c->top,0);

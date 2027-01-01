@@ -316,8 +316,10 @@ static void pick(P w,P item) {
 
 static int shortcut(P w,P event) {
     int scan=INT(event,16);
-    return !w[0x10b8] && (scan==6 || scan==25 || scan==27) && (AT(unsigned short,event,24)&0xc0)
-        && !FN(B,0xfbd50,P)(w+0x45f8);
+    int mod=AT(unsigned short,event,24);
+    int area=(scan==6 || scan==25 || scan==27) && (mod&0xc0);
+    int empty=CLIP->mode==SAMPLE && (scan==40 || scan==88) && !(mod&0xfc3);
+    return !w[0x10b8] && (area || empty) && !FN(B,0xfbd50,P)(w+0x45f8);
 }
 // Game::onKeyDown calls World::onKeyDown before key2input. Reserve the
 // physical keys at both stages, including repeat events. Leave bindings intact.
@@ -338,7 +340,11 @@ static int key(P game,int sym,P event,int down) {
         if (!event[13]) {
             o->pending=0;
             int scan=INT(event,16);
-            CLIP->request=scan==25 && (AT(unsigned short,event,24)&3)?IMPORT_PLAN:scan;
+            int mod=AT(unsigned short,event,24);
+            if (scan==40 || scan==88) CLIP->request=USE_EMPTY;
+            else if (scan==25 && (mod&0x300)) CLIP->request=IMPORT_EMPTY;
+            else if (scan==25 && (mod&3)) CLIP->request=IMPORT_PLAN;
+            else CLIP->request=scan;
         }
         return 0;
     }

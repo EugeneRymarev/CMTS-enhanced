@@ -20,6 +20,8 @@ import legacy0116
 import legacy0117
 import legacy0118
 import planner_hd
+import legacy_sample_sd
+import legacy_sample_hd
 import legacy_plan_sd
 import legacy_plan_hd
 
@@ -97,9 +99,13 @@ SD_TOOLS = {k: k + "-tools-v0118" for k in WITH_TOOLS}
 HD_PLANNER = {k: k + "-tools-v0119-hd" for k in WITH_TOOLS}
 ROOM_PLAN_SD = {k: k + "-tools-room-plan-sd" for k in WITH_TOOLS}
 ROOM_PLAN_HD = {k: k + "-tools-room-plan-hd" for k in WITH_TOOLS}
+SAMPLE_SD = {k: k + "-tools-sample-sd" for k in WITH_TOOLS}
+SAMPLE_HD = {k: k + "-tools-sample-hd" for k in WITH_TOOLS}
 TOOL_VERSIONS = (
     ("19 HD", HD_PLANNER, planner_hd.RESULTS),
     (19, WITH_TOOLS, tools531.RESULTS),
+    ("19-dev.2 HD", SAMPLE_HD, legacy_sample_hd.RESULTS),
+    ("19-dev.2 SD", SAMPLE_SD, legacy_sample_sd.RESULTS),
     ("19-dev HD", ROOM_PLAN_HD, legacy_plan_hd.RESULTS),
     ("19-dev SD", ROOM_PLAN_SD, legacy_plan_sd.RESULTS),
     (18, SD_TOOLS, legacy0118.RESULTS),
@@ -155,7 +161,7 @@ def combine(*states):
     base = _combine_features(*(WITHOUT_TOOLS.get(s, s) for s in states))
     # Keep an existing HD installation on the HD branch when upgrading tools.
     revisions = {TOOL_REVISION.get(s) for s in states}
-    if 19 in revisions and revisions.intersection((17, "19-dev HD")):
+    if 19 in revisions and any(map(tools531.uses_hd, revisions)):
         return HD_PLANNER[base]
     for rev, mapping, _ in TOOL_VERSIONS:
         if rev in revisions:

@@ -91,19 +91,20 @@ static int inGarage(P w,P item,P def) {
     }
     return 0;
 }
-static void selectSample(P w,P room,P sample) {
+static void previewLayout(P w,P room,P sample,int empty) {
     Clipboard *c=CLIP;
     Layout *l=c->layout;
     int ru=OPT->ru;
-    P ac=0;
+    P ac=0,rack=0;
     if (l->racks) {
-        P def=sample?localDefinition(w,1):0;
-        if (!def || !(room?rootIn(room,sample):inGarage(w,sample,def)) ||
-            PTR(sample,0x28)!=def || (unsigned)SHORT(sample,0x56)>3) {
+        rack=(empty || sample)?localDefinition(w,1):0;
+        if (!empty && (!rack || !(room?rootIn(room,sample):inGarage(w,sample,rack)) ||
+            PTR(sample,0x28)!=rack || (unsigned)SHORT(sample,0x56)>3)) {
             notify(ru?"Выберите шкаф 45U в гараже или помещении":"Select a 45U cabinet in the garage or room");
             return;
         }
-        for (int t=0;t<4;t++) if (cols(def,t)!=2-(t&1) || rows(def,t)!=1+(t&1)) goto unavailable;
+        if (!rack) goto unavailable;
+        for (int t=0;t<4;t++) if (cols(rack,t)!=2-(t&1) || rows(rack,t)!=1+(t&1)) goto unavailable;
     }
     if (l->ac) {
         ac=localDefinition(w,0);
@@ -119,8 +120,13 @@ static void selectSample(P w,P room,P sample) {
         int index=c->size;
         if (index>=MAX_PARTS) goto large;
         Part *p=c->parts+index;
-        if (d==4) {
-            p->item=p->model=0;p->parent=-1;p->def=ac;p->turn=p->spin=0;
+        if (d==4 || empty) {
+            // Leaf roots match empty garage items only. Shop prices and
+            // availability are resolved by the normal reservation pass.
+            p->item=p->model=0;p->parent=-1;
+            p->def=d==4?ac:rack;
+            p->turn=d==4?0:d;
+            p->spin=0;
             p->end=++c->size;c->roots++;c->meta[index].status=0;
         } else {
             if (!shape(sample,-1,0)) goto large;
@@ -143,7 +149,8 @@ unavailable:
 }
 // Do not reread the same system data after an internal copy or rotation.
 // Ctrl+Shift+V explicitly starts a new import, including template selection.
-static int importPlan(P w,int force) {
+static int importPlan(P w,int req) {
+    int force=req!=25;
     Clipboard *c=CLIP;
     unsigned token=sequence();
     if (!force && token && token==c->sequence && c->size) return 0;
@@ -159,7 +166,7 @@ static int importPlan(P w,int force) {
         c->sequence=token;
         c->size=c->roots=0;
         c->mode=SAMPLE;
-        if (!c->layout->racks) selectSample(w,0,0);
+        if (!c->layout->racks || req==IMPORT_EMPTY) previewLayout(w,0,0,1);
     }
     return 1;
 }

@@ -633,6 +633,62 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(len(orders), 5)
         self.assertEqual(bytes(self.cpu.mem_read(self.obj, 0x800)), before)
 
+        # Ctrl+Alt+V builds leaf cabinets even with a populated cabinet under
+        # the pointer. Reuse only the empty one and the AC from the garage.
+        def direct(where, mod=0x140):
+            self.put(self.ev+24, 'H', mod)
+            self.assertEqual(self.key(25), 0)
+            where()
+            return self.get(clip+8, 'i')
+
+        self.put(self.w+0xba0, 'Q', self.obj)
+        self.assertEqual(direct(storage), 2)
+        self.assertEqual(self.get(clip+16, 'i'), 3)
+        self.assertEqual([self.get(parts+i*56) for i in range(3)], [rack, rack, ac])
+        self.assertEqual([self.get(parts+i*56+8) for i in range(3)], [empty, 0, other])
+        self.assertEqual(self.get(clip+40, 'i'), 1)
+        self.assertEqual(bytes(self.cpu.mem_read(self.obj, 0x800)), before)
+        self.assertEqual(step(action=2), 0)
+
+        # No room sample and no garage. Enter uses the pending layout.
+        self.put(self.w+0x800, 'Q', 0)
+        self.assertEqual(step(25, shift=True), 3)
+        self.put(self.ev+24, 'H', 0)
+        self.assertEqual(self.key(40), 0)
+        storage()
+        self.assertEqual(self.get(clip+8, 'i'), 2)
+        self.assertEqual(self.get(clip+40, 'i'), 3)
+        self.assertEqual(self.get(clip+56, 'd'), 150.)
+        self.assertEqual(step(action=2), 0)
+        self.assertEqual(self.key(40), 42)  # Normal Enter outside the prompt.
+        self.assertEqual(len(orders), 5)
+
+        # Import all four orientations using right Ctrl and right Alt.
+        publish('CMTS-PLAN/1:005002:0-1.32--4-')
+        self.assertEqual(direct(step, 0x280), 2)
+        self.assertEqual(self.get(clip+16, 'i'), 5)
+        self.assertEqual(self.get(clip+40, 'i'), 5)
+        self.assertEqual(self.get(clip+56, 'd'), 250.)
+        self.assertEqual([self.get(parts+i*56+38, 'h') for i in range(5)], [0, 1, 3, 2, 0])
+        initial = bytes(self.cpu.mem_read(parts, 5*56))
+        for _ in range(4):
+            self.assertEqual(step(21), 2)
+        self.assertEqual(bytes(self.cpu.mem_read(parts, 5*56)), initial)
+        self.assertEqual(step(action=2), 0)
+        self.assertEqual(step(25), 2)
+        funds[0] = 249.
+        self.assertEqual(step(action=1), 2)
+        self.assertEqual(len(orders), 5)
+        funds[0] = 250.
+        self.assertEqual(step(action=1), 0)
+        self.assertEqual(len(orders), 10)
+        self.assertEqual(len(slots), 2)  # No new child attachments.
+        self.assertEqual([turn for _, _, turn in placed[3:]], [0, 1, 3, 2, 0])
+        self.assertEqual(bytes(self.cpu.mem_read(self.obj, 0x800)), before)
+        publish('ordinary text')
+        self.assertEqual(direct(step), 0)
+        self.assertEqual(len(orders), 10)
+
     def test_selection_uses_both_halves_of_racks(self):
         pos, clip, vec = self.w+0xd78, 0x436700, 0x770000
         self.put(self.ev+24, 'H', 64)

@@ -735,8 +735,8 @@ function exportPanel(k,q,s){
   (s?'<button onclick="copyPlan('+k+',true)">'+one+' · '+s.w+'×'+s.h+'</button>':'')+
   '<span role="status" id="copyStatus'+k+'"></span></div>'+
   '<textarea readonly hidden rows="2" id="manual'+k+'" aria-label="'+tr('Код схемы','Plan code')+'" onclick="this.select()"></textarea>'+
-  '<p class="tiny">'+tr('В игре нажми Ctrl+V и выбери шкаф 45U в гараже или в помещении. Проверь цену и размести схему левой кнопкой. Ctrl+Shift+V меняет образец.',
-  'Press Ctrl+V in game and select a 45U cabinet in the garage or room. Check the cost and left-click to place. Ctrl+Shift+V changes the template.')+'</p></div>'
+  '<p class="tiny">'+tr('Ctrl+Alt+V — пустые шкафы и кондиционеры. Ctrl+V — выбрать шкаф 45U в гараже или помещении. Enter — пропустить выбор. Ctrl+Shift+V — сменить образец.',
+  'Ctrl+Alt+V previews empty cabinets and AC units. Ctrl+V lets you choose a 45U cabinet in the garage or room. Enter skips selection. Ctrl+Shift+V changes the template.')+'</p></div>'
 }
 
 function card(k){
