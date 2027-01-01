@@ -20,6 +20,8 @@ import legacy0116
 import legacy0117
 import legacy0118
 import planner_hd
+import legacy_empty_sd
+import legacy_empty_hd
 import legacy_sample_sd
 import legacy_sample_hd
 import legacy_plan_sd
@@ -101,9 +103,13 @@ ROOM_PLAN_SD = {k: k + "-tools-room-plan-sd" for k in WITH_TOOLS}
 ROOM_PLAN_HD = {k: k + "-tools-room-plan-hd" for k in WITH_TOOLS}
 SAMPLE_SD = {k: k + "-tools-sample-sd" for k in WITH_TOOLS}
 SAMPLE_HD = {k: k + "-tools-sample-hd" for k in WITH_TOOLS}
+EMPTY_SD = {k: k + "-tools-empty-sd" for k in WITH_TOOLS}
+EMPTY_HD = {k: k + "-tools-empty-hd" for k in WITH_TOOLS}
 TOOL_VERSIONS = (
     ("19 HD", HD_PLANNER, planner_hd.RESULTS),
     (19, WITH_TOOLS, tools531.RESULTS),
+    ("19-dev.3 HD", EMPTY_HD, legacy_empty_hd.RESULTS),
+    ("19-dev.3 SD", EMPTY_SD, legacy_empty_sd.RESULTS),
     ("19-dev.2 HD", SAMPLE_HD, legacy_sample_hd.RESULTS),
     ("19-dev.2 SD", SAMPLE_SD, legacy_sample_sd.RESULTS),
     ("19-dev HD", ROOM_PLAN_HD, legacy_plan_hd.RESULTS),

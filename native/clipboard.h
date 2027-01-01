@@ -26,6 +26,7 @@ typedef struct {
     struct Cover *cover;
     struct Layout *layout;
     unsigned sequence;
+    struct CabinetFill *fill;
 } Clipboard;
 _Static_assert(sizeof(Clipboard)<=0x100,"clipboard overlaps popup state");
 static unsigned sequence(void);
@@ -565,7 +566,7 @@ static void clearSession(void) {
     WALL->map=WALL->room=0; WALL->drag=0;
     CLIP->sequence=0;
     CLIP->mode=CLIP->size=CLIP->request=CLIP->frames=CLIP->previewReady=0;
-    POP->room=0;cancelArea(); EX->zoom=0; EX->coin=EX->searched=0;
+    POP->room=0;POP->filling=0;cancelArea(); EX->zoom=0; EX->coin=EX->searched=0;
     for (int i=0;i<4;i++) BUTTONS[i].w=0;
     EX->contributors=EX->salary=0;
 }

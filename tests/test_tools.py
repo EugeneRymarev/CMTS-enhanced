@@ -417,6 +417,129 @@ class ControlsTests(unittest.TestCase):
         self.run_hook(0x257f5, self.w, self.src, 2)
         self.assertEqual(self.get(0x436708, 'I'), 0)
 
+    def test_fill_empty_cabinets(self):
+        # Two empty cabinets, one partially filled and one in another room.
+        w, pos, vec = self.w, self.ev+256, 0x770000
+        rack, asic, fpga, shelf = (self.dst+i*1024 for i in range(4))
+        self.cpu.mem_map(0x900000, 0x200000)
+        self.put(w+0x360, 'QQ', vec, vec+16)
+        self.put(vec, 'QQ', self.src, self.src+1024)
+        self.put(self.src+0x148, 'QQ', vec+32, vec+56)
+        self.put(self.src+1024+0x148, 'QQ', vec+56, vec+64)
+        for i in range(4):
+            obj = self.obj+512*i
+            self.put(vec+32+i*8, 'Q', obj)
+            self.put(obj+0x28, 'Q', rack)
+            self.put(obj+0x50, '4h', 2*i, 4, 0, i)
+        self.put(self.obj+1024+0x58, 'QQ', vec+128, vec+136)
+        self.put(vec+128, 'Q', self.obj+4096)
+        for d, kind, height in [(rack, 5, 17), (asic, 21, 8), (fpga, 22, 8), (shelf, 0, 1)]:
+            self.put(d, '3i', 24 if d in (rack, shelf) else 12, 12, height)
+            self.put(d+0x234, 'i', kind)
+
+        def inventory(offset, head, defs):
+            self.put(w+offset, 'Q', head)
+            self.put(head+8, 'Q', head+64)
+            self.put(head+104, 'QQ', head+256, head+256+8*len(defs))
+            for i, d in enumerate(defs):
+                item = head+512*(i+1)
+                self.put(head+256+i*8, 'Q', item)
+                self.put(item+0x20, 'dQ', .1*i, d)
+                name = {asic: b'BTC-01', fpga: b'FPGA 2', shelf: b'Shelf'}[d]
+                self.put(item+0x30, '16sQQ', name, len(name), 15)
+
+        shop, garage = 0x780000, 0x790000
+        inventory(0x420, shop, [asic, fpga, shelf])
+        inventory(0x800, garage, [fpga, fpga, shelf, asic])
+        self.stub(0x169100, lambda: {b'rack2x1x45U': rack, b'shelf2x1': shelf}[
+            bytes(self.cpu.mem_read(self.r('RDX'), self.get(self.r('RDX')+16)))])
+        self.stub(0x2ebdbc, lambda: 0x900000 if self.r('RCX')>512 else 0x7a0000+512*len(debits))
+        self.stub(0x6b20, lambda: None)
+
+        def space():
+            parent, result, model = self.r('RCX'), self.r('RDX'), self.r('R8')
+            slot = (self.get(parent+96)-self.get(parent+88))//8
+            self.assertEqual(slot == 2, model == shelf)
+            self.put(result, 'Bx3hQ', slot < 5, int(slot%3 == 1)*12, 0, (0, 0, 8, 9, 9, 0)[slot], parent)
+            return result
+
+        self.stub(0x19cae0, space)
+        self.stub(0x1a3810, lambda: int(self.get(self.r('RCX')+96)-self.get(self.r('RCX')+88)==16))
+        money, debits, placed, labels = 1., [], [], []
+
+        def floating(x):
+            self.r('XMM0', int.from_bytes(struct.pack('d', x), 'little'))
+
+        self.stub(0x19e160, lambda: floating(2. if self.get(self.r('RCX')+40)==shelf else 10.))
+        self.stub(0x1b99c0, lambda: self.r('XMM0', self.r('XMM1')))
+        self.stub(0x1b9bf0, lambda: floating(money))
+        self.stub(0xba10, lambda: self.put(self.r('RCX')+40, 'Q', self.get(self.r('RDX')+40)))
+        for address in (0x1a12d0, 0xf1cf0, 0x48310, 0x29cfe0, 0x292630, 0x2c8211, 0x2947e0):
+            self.stub(address, lambda: None)
+        self.stub(0xaef40, lambda: debits.append(struct.unpack('d', struct.pack('Q', self.r('XMM1') & ((1<<64)-1)))[0]))
+
+        def place():
+            item, p = self.get(self.r('R8')), self.r('R9')
+            self.assertEqual(self.r('RDX'), self.src)
+            placed.append((item, self.get(item+40), self.get(p+8),
+                           struct.unpack('<3h', self.cpu.mem_read(p+2, 6)), self.get(item+86, 'h')))
+
+        self.stub(0xc5c30, place)
+        self.put(0x760000+0x11e0, 'Q', 0x765000)
+        self.put(0x765018, 'Q', 1)
+        self.put(0x765030, 'ii', 800, 600)
+        self.stub(0x2984c0, lambda: 1)
+
+        def label():
+            s = self.r('RDX')
+            labels.append(bytes(self.cpu.mem_read(self.get(s), self.get(s+16))).decode())
+            return 0x766000
+
+        self.stub(0x294bf0, label)
+
+        def draw():
+            labels.clear()
+            self.run_hook(0x69fdc, w, pos, 0)
+
+        def start():
+            self.put(self.ev+24, 'H', 64)
+            self.key(9)
+            self.run_hook(0x257f5, w, self.src, 0)
+            draw()
+
+        def click(x=500, y=410):
+            self.put(pos, 'ii', x, y)
+            self.run_hook(0xc475b, w, pos, 1)
+
+        start()
+        self.assertIn('BTC-01', labels)
+        self.assertIn('Insufficient funds', labels)
+        click()
+        self.key(41)
+        self.assertFalse(self.get(0x436800))
+        money = 500.
+        start()
+        click(585, 230)
+        draw()
+        self.assertIn('FPGA 2', labels)
+        self.assertIn('62', labels)
+        # A shelf disappears before confirmation. Require a second click.
+        self.put(garage+112, 'Q', garage+272)
+        click()
+        draw()
+        self.assertIn('Quote updated', labels)
+        self.assertIn('64', labels)
+        self.assertFalse(placed or debits)
+        click()
+        self.assertEqual(sum(debits), -64.)
+        self.assertEqual([p[0] for p in placed[:2]], [garage+1024, garage+512])
+        self.assertEqual([p[1] for p in placed], [fpga, fpga, shelf, fpga, fpga]*2)
+        for i in (0, 1):
+            part = placed[i*5:i*5+5]
+            self.assertTrue(all(p[2]==self.obj+i*512 and p[4]==i for p in part))
+            self.assertEqual(part[4][3], (0, 12, 9) if i else (12, 0, 9))
+        self.assertFalse(self.get(0x436800))
+
     def test_planner_clipboard(self):
         clip, text, vec = 0x436700, 0x770000, 0x77a000
         self.cpu.mem_map(0x900000, 0x900000)

@@ -313,11 +313,12 @@ static void pick(P w,P item) {
 #include "clipboard.h"
 #include "preview.h"
 #include "walls.h"
+#include "fill.h"
 
 static int shortcut(P w,P event) {
     int scan=INT(event,16);
     int mod=AT(unsigned short,event,24);
-    int area=(scan==6 || scan==25 || scan==27) && (mod&0xc0);
+    int area=(scan==6 || scan==9 || scan==25 || scan==27) && (mod&0xc0);
     int empty=CLIP->mode==SAMPLE && (scan==40 || scan==88) && !(mod&0xfc3);
     return !w[0x10b8] && (area || empty) && !FN(B,0xfbd50,P)(w+0x45f8);
 }
@@ -385,6 +386,12 @@ API void cameraUpdate(P w,P cam,float dt,P room) {
 API B facility(P w,P room,int action) {
     Options *o=OPT;
     if (wallAction(w,room,action)) return 1;
+    if (CLIP->request==9) {
+        CLIP->request=0;
+        if (!CLIP->mode && !PTR(w,0xeb8) && !w[0x10b8] && FN(B,0x1cc300,P)(w+0x40))
+            openFill(w,room);
+        return 1;
+    }
     if ((CLIP->mode || CLIP->request) && clipAction(w,room,action)) return 1;
     if (action==0 && o->pending && !w[0x10b8] && FN(B,0x1cc300,P)(w+0x40)) {
         if ((o->pending & PICK) && !PTR(w,0xeb8)) {
@@ -406,6 +413,7 @@ API B areaClick(P w,P pos,int action) {
     }
     if (action==2) { dismiss();return 1; }
     if (!d->shown || action!=1) return 1;
+    if (d->filling) { fillClick(w,pos);return 1; }
     for (int id=0;id<3;id++) if (inside(pos,d->button[id])) {
         P room=d->room;
         if (!id || !contains(PTR(w,0x360),PTR(w,0x368),room) ||
@@ -418,7 +426,7 @@ API B areaClick(P w,P pos,int action) {
     return 1;
 }
 API B hoverFrame(P w,P pos,int action) {
-    if (POP->room) { dialogDraw(w,pos);return 1; }
+    if (POP->room) { if (POP->filling) fillDraw(w,pos); else dialogDraw(w,pos);return 1; }
     Wall *v=WALL;
     if(pos){v->mx=INT(pos,0);v->my=INT(pos,4);}
     v->seen=0;

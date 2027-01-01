@@ -4,11 +4,12 @@ typedef struct {
     U signature;
     double price;
     Rect button[3];
+    int filling;
 } PlacePopup;
 #define POP ((PlacePopup*)(base()+0x436800))
 
 static void dismiss(void) {
-    POP->room=0;
+    POP->room=0;POP->filling=0;
     CLIP->request=OPT->pending=OPT->held=0;
     if (CLIP->cut) cancelArea();
 }
