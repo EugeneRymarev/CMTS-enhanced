@@ -12,7 +12,7 @@ ATLAS = {
     'pack.png': '02fcb96d1a1c8e420e55723b7343cb7d1529bbb8d596b4cf5dd97b1ab4931a68',
     'people.png': '23b7c717b8fe06a3a688569c5cc3e7bdf7569b1f35e12aec2dbbe36920871038',
 }
-BUNDLE = Path(__file__).resolve().parent / 'gfx' / 'hd4x'
+BUNDLE = Path(__file__).resolve().parents[1] / 'gfx' / 'hd4x'
 
 
 def digest(path):

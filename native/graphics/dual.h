@@ -6,7 +6,7 @@
 static B probeState[256];
 static P base(void){return (P)((U)probeState-0x436500);}
 #endif
-#include "profile.h"
+#include "../profile.h"
 #ifdef PROBE
 API void graphics(unsigned mask){OPT->initialized=1;OPT->sd=mask&SD_ALL;}
 #endif

@@ -8,7 +8,7 @@ import stat
 import sys
 import tempfile
 
-import cmts531 as game
+from cmts import game
 
 VERSION = "0.1.19-dev.5"
 DEFAULT_GAME_DIR = Path(

@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-import cases531
+from cmts import cases
 
 try:
     import unicorn
@@ -16,7 +16,7 @@ class CaseTests(unittest.TestCase):
     def setUp(self):
         self.cpu = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_64)
         self.cpu.mem_map(0, 0x400000)
-        for addr, code, _ in cases531.ROUTINES:
+        for addr, code, _ in cases.ROUTINES:
             self.cpu.mem_write(addr, code)
         self.world, self.old, self.new = 0x200000, 0x210000, 0x220000
         self.board, self.drive = 0x230000, 0x231000

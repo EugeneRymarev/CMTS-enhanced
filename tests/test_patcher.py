@@ -10,8 +10,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import cmts531 as game
 import patcher
+from cmts import cases, game, renderer, tools
+from cmts.payloads import controls_sd
 
 
 class FileTests(unittest.TestCase):
@@ -103,9 +104,8 @@ class FileTests(unittest.TestCase):
 
     def test_upgrade_controls_from_older_sd_versions(self):
         self.backup.write_bytes(self.samples["original"])
-        for old in (*game.OLD_TOOLS.values(), *game.FIXED_TOOLS.values(), *game.REMAPPED_TOOLS.values(), *game.RESET_TOOLS.values(),
-                    *game.AREA_TOOLS.values(), *game.ROTATE_TOOLS.values(), *game.LIMIT_TOOLS.values(),
-                    *game.CELL_TOOLS.values(), *game.PREVIEW_TOOLS.values(), *game.SD_TOOLS.values()):
+        versions = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18]
+        for old in (state for v in versions for state in game.TOOL_STATES[v].values()):
             base = game.WITHOUT_TOOLS[old]
             self.source.write_bytes(self.samples[old])
             self.cli(self.source, "--patch", "tools")
@@ -343,18 +343,16 @@ class BuildTests(unittest.TestCase):
         code = slice(0x400, 0x400 + 0x33C21C)
         def changes(image):
             return {i: b for i, (a, b) in enumerate(zip(data[code], image[code])) if a != b}
-        text, garage, both, power, cases, tools = (changes(images[name]) for name in game.MODES)
+        text, garage, both, power, case_edits, tool_edits = (changes(images[name]) for name in game.MODES)
         self.assertTrue(text and garage)
         self.assertTrue(text.keys().isdisjoint(garage))
         self.assertTrue(power and power.keys().isdisjoint(text | garage))
-        self.assertTrue(cases and cases.keys().isdisjoint(text | garage | power))
+        self.assertTrue(case_edits and case_edits.keys().isdisjoint(text | garage | power))
         # Calls to the appended cases section depend on the preceding sections.
         self.assertEqual({i: both[i] for i in text | garage | power}, text | garage | power)
-        import cases531
-        sites = {i for site in cases531.CALLS for i in range(site - 0x1000, site - 0x1000 + 5)}
-        import tools531
-        self.assertTrue(tools and tools.keys().isdisjoint(text | garage | power | cases))
-        for site in tools531.CALLS:
+        sites = {i for site in cases.CALLS for i in range(site - 0x1000, site - 0x1000 + 5)}
+        self.assertTrue(tool_edits and tool_edits.keys().isdisjoint(text | garage | power | case_edits))
+        for site in controls_sd.CALLS:
             sites.update(range(site - 0x1000, site - 0x1000 + 5))
         for rva in (0x20a4d, 0x46d60, 0x46dd4):
             sites.update(range(rva-0x1000, rva-0x1000+8))
@@ -364,36 +362,35 @@ class BuildTests(unittest.TestCase):
             sites.update(range(rva-0x1000+4, rva-0x1000+8))
             disp = struct.unpack_from("<i", data, rva-0xc00+4)[0]
             self.assertEqual(rva+8+disp, 0x344878)
-        self.assertEqual(struct.unpack_from("<d", tools531.CODE, len(tools531.CODE)-8)[0], 1e12)
+        self.assertEqual(struct.unpack_from("<d", controls_sd.CODE, len(controls_sd.CODE)-8)[0], 1e12)
         sites.add(0x7b02f-0x1000)
         self.assertEqual(data[0x7b02f-0xc00], 75)
         self.assertEqual(images["all"][0x7b02f-0xc00], 98)
-        import render531
-        for site, expected in render531._sites():
+        for site, expected in renderer._sites():
             self.assertEqual(data[site-0xc00:site-0xc00+len(expected)], expected)
             self.assertEqual(images["all"][site-0xc00:site-0xc00+len(expected)], expected)
-        hd = game.build_target(data, game.HD_TOOLS[game.FULL_017])
+        hd = game.build_target(data, game.TOOL_STATES[17][game.FULL_017])
         hd_plan = game.build(hd, "tools")
-        self.assertEqual(game.identify(hd_plan), game.HD_PLANNER[game.FULL_017])
-        for mapping, expected in ((game.ROOM_PLAN_SD, images["all"]), (game.ROOM_PLAN_HD, hd_plan),
-                                  (game.SAMPLE_SD, images["all"]), (game.SAMPLE_HD, hd_plan),
-                                  (game.EMPTY_SD, images["all"]), (game.EMPTY_HD, hd_plan),
-                                  (game.FILL_SD, images["all"]), (game.FILL_HD, hd_plan)):
+        self.assertEqual(game.identify(hd_plan), game.TOOL_STATES["19 HD"][game.FULL_017])
+        for version, mapping in game.TOOL_STATES.items():
+            if not str(version).startswith("19-dev"):
+                continue
+            expected = hd_plan if version.endswith(" HD") else images["all"]
             old = game.build_target(data, mapping[game.FULL_017])
             self.assertEqual(game.build(old, "tools"), expected)
             self.assertEqual(game.build(old, "all"), expected)
             self.assertIs(game.build(old, "text"), old)
         self.assertEqual(game.build(hd, "all"), hd_plan)
         self.assertIs(game.build(hd_plan, "tools"), hd_plan)
-        self.assertEqual(tools531.strip(hd_plan, version="19 HD"), v017)
+        self.assertEqual(tools.strip(hd_plan, version="19 HD"), v017)
         self.assertIn(b"Graphics HD / SD", hd_plan)
-        sd = game.build_target(data, game.SD_TOOLS[game.FULL_017])
+        sd = game.build_target(data, game.TOOL_STATES[18][game.FULL_017])
         self.assertEqual(game.build(sd, "tools"), images["all"])
         self.assertNotIn(b"Graphics HD / SD", images["all"])
         self.assertNotIn(b"gfx/hd4x", images["all"])
         self.assertLessEqual(both.keys() - (text | garage | power).keys(), sites)
-        self.assertEqual(tools531.strip(images["tools"]), data)
-        self.assertEqual(cases531.strip(tools531.strip(images["all"])), previous)
+        self.assertEqual(tools.strip(images["tools"]), data)
+        self.assertEqual(cases.strip(tools.strip(images["all"])), previous)
         self.assertEqual(source.read_bytes(), data)
 
 

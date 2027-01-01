@@ -31,7 +31,7 @@ static int same(const char*s,const char*t,int n){
  }
  return 1;
 }
-#include "dual.h"
+#include "graphics/dual.h"
 int _fltused=0;
 
 #ifndef PROBE

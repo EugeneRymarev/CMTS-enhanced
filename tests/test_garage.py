@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-import cmts531 as game
+from cmts import game
 
 try:
     import unicorn

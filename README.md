@@ -111,7 +111,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.18.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep all Python modules together. Running the script needs no external packages.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.18.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep the extracted directory structure intact. Running the script needs no external packages.
 
 ```powershell
 python .\patcher.py --lang en
@@ -761,7 +761,7 @@ The diagrams compare the original game or an earlier patch with 0.1.16. Values a
 
 ## Compatibility and troubleshooting
 
-- **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. All supported hashes are listed in [cmts531.py](cmts531.py), [cases531.py](cases531.py), [tools531.py](tools531.py), [legacy018.py](legacy018.py), [legacy019.py](legacy019.py), [legacy0110.py](legacy0110.py), [legacy0111.py](legacy0111.py), [legacy0112.py](legacy0112.py), [legacy0113.py](legacy0113.py), [legacy0114.py](legacy0114.py) and [legacy0115.py](legacy0115.py).
+- **Supported build.** The original is 4,329,984 bytes. Its SHA-256 is `f0433ec164f4e89c424810ebf31e2a9746acce255fdc1ea42d1ee983f2be21e7`. The exact file matters even if the version label matches. The patcher checks the [supported builds](cmts/game.py) and [gameplay tool hashes](cmts/payloads/).
 - **Earlier patches.** The patcher recognizes v3 (text), v4 and both v5 garage variants shipped with 0.1 and 0.1.1. Requesting `text` keeps the installed garage version. Use `garage` or `all` to update it.
 - **Unsupported or modified build.** Stop and check the path. Unknown inputs, outputs and backups are rejected. There is no force option. After a game update, check the new executable with `--status` before applying any fixes.
 - **Access denied.** Close the game. Use `-o` with a writable folder if needed, then put the verified copy next to the game assets before launching it. Files with links and unrelated existing outputs are refused.
@@ -770,12 +770,25 @@ The diagrams compare the original game or an earlier patch with 0.1.16. Values a
 
 ## Development
 
-See [controls.c](native/controls.c), [gameplay.h](native/gameplay.h), [clipboard.h](native/clipboard.h) and [preview.h](native/preview.h) for the native source, [tools531.py](tools531.py) for the compiled routines and [test_tools.py](tests/test_tools.py) for Unicorn tests using synthetic game objects and SDL calls.
+### Project layout
 
-[patcher.py](patcher.py) handles the menu, file checks, backup and replacement. [cmts531.py](cmts531.py) contains the build-specific edits and annotated x64 instructions. A complete SHA-256 check guards each input and result. The program stages changes in the destination directory and checks the result again after writing.
+| Path | Purpose |
+| --- | --- |
+| [patcher.py](patcher.py) | Entry point, menu, file verification, backups and replacement of `game.exe` |
+| [cmts/](cmts/) | [Build detection](cmts/game.py), [component transfers](cmts/cases.py), [gameplay tools](cmts/tools.py) and [renderer linking](cmts/renderer.py) |
+| [cmts/catalog.py](cmts/catalog.py) | SD and HD upgrade order |
+| [cmts/payloads/](cmts/payloads/) | Compiled modules and [previous versions](cmts/payloads/legacy/) for upgrading existing installations |
+| [native/](native/README.md) | C sources including [placement and cabinet filling](native/placement/) and [graphics](native/graphics/) |
+| [docs/](docs/) | [Rack planner](docs/CMTS-Layouts.html) and illustrations |
+| `gfx/hd4x/` | HD textures in the full checkout. The SD source archive omits them |
+| [tests/](tests/) | Patcher, gameplay and planner tests |
+| [windows/](windows/) | Standalone EXE build script and version resource |
+
+### Checks from the project root
 
 ```powershell
 python -m unittest discover -s tests -v
+node tests/test_planner.cjs
 # Optional integration test with your own clean executable, read-only
 $env:CMTS_ORIGINAL = $game
 python -m unittest discover -s tests -v
@@ -787,9 +800,9 @@ To run the optional garage, power and transfer tests, install `unicorn==2.1.4` w
 
 ### Building the Windows x64 executable
 
-Version 0.1.18 was built with Python 3.12.10 x64 and PyInstaller 6.17.0. The executable is written to `dist`.
+Tested with Python 3.12.10 x64 and PyInstaller 6.17.0. The script writes `dist/CMTS-enhanced.exe`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
-python -m PyInstaller --clean --onefile --console --noupx --name CMTS-enhanced --version-file windows-version.txt patcher.py
+.\windows\build.ps1
 ```

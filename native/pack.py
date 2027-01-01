@@ -1,7 +1,7 @@
-"""Pack a locally compiled controls.dll into tools531.py. Requires pefile."""
+"""Package a locally compiled controls DLL for SD or HD. Requires pefile."""
 from pathlib import Path
 import struct
-import sys
+import argparse
 import textwrap
 import zlib
 import pefile
@@ -118,8 +118,21 @@ def pack(path):
 
 
 if __name__ == '__main__':
-    target = Path(__file__).resolve().parents[1] / 'tools531.py'
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('dll', type=Path)
+    parser.add_argument('--hd', action='store_true', help='Use the HD build with CMTS_HD defined')
+    parser.add_argument('--check', action='store_true', help='Compare without changing files')
+    args = parser.parse_args()
+    name = 'controls_hd.py' if args.hd else 'controls_sd.py'
+    target = Path(__file__).resolve().parents[1] / 'cmts' / 'payloads' / name
     src = target.read_text(encoding='utf-8')
-    new = src.split('# BEGIN GENERATED')[0] + '# BEGIN GENERATED\n' + pack(sys.argv[1])
-    new += '\n# END GENERATED' + src.split('# END GENERATED')[1]
-    target.write_text(new, encoding='utf-8', newline='\n')
+    begin, end = '# BEGIN GENERATED\n', '\n# END GENERATED'
+    if src.count(begin) != 1 or src.count(end) != 1 or src.index(begin) >= src.index(end):
+        raise SystemExit(f'Invalid generation markers in {name}')
+    result = src.split(begin)[0] + begin + pack(args.dll) + end + src.split(end)[1]
+    if args.check:
+        if result != src:
+            raise SystemExit(f'Compiled controls differ from {name}')
+        print(f'Verified {name}')
+    else:
+        target.write_text(result, encoding='utf-8', newline='\n')

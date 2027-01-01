@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import textures
+from cmts import textures
 
 
 class AtlasTests(unittest.TestCase):

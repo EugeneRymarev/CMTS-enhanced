@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-import tools531
+from cmts.payloads import controls_sd
 
 try:
     import unicorn
@@ -20,8 +20,8 @@ class ControlsTests(unittest.TestCase):
         self.obj, self.src, self.dst = 0x730000, 0x740000, 0x750000
         self.put(self.w + 0x30, 'Q', 0x760000)
         self.put(self.opt, 'BB', 1, 7)
-        self.cpu.mem_write(0x580000, tools531.CODE)
-        self.put(0x580000 + tools531.BIAS, 'I', 0x57f000)
+        self.cpu.mem_write(0x580000, controls_sd.CODE)
+        self.put(0x580000 + controls_sd.BIAS, 'I', 0x57f000)
         self.stub(0xfbd50, lambda: 0)
         self.stub(0x28dc10, lambda: 42)
         self.stub(0x1cc300, lambda: 1)
@@ -69,7 +69,7 @@ class ControlsTests(unittest.TestCase):
             self.r(name, arg)
         for i, arg in enumerate(args[4:]):
             self.put(0x700020 + 8*i, 'Q', arg)
-        self.cpu.emu_start(0x580000 + tools531.CALLS[site][1], 0x600000, count=2000000)
+        self.cpu.emu_start(0x580000 + controls_sd.CALLS[site][1], 0x600000, count=2000000)
         self.assertEqual(self.r('RIP'), 0x600000)
         return self.r('EAX')
 
@@ -1191,9 +1191,9 @@ class ControlsTests(unittest.TestCase):
         self.check_settings(hd=False)
 
     def test_previous_hd_options(self):
-        import legacy0117
+        from cmts.payloads.legacy import legacy0117
         from unittest.mock import patch
-        with patch.dict(vars(tools531), {k: getattr(legacy0117, k) for k in ("CODE", "CALLS", "BIAS")}):
+        with patch.dict(vars(controls_sd), {k: getattr(legacy0117, k) for k in ("CODE", "CALLS", "BIAS")}):
             self.setUp()
             self.check_settings(hd=True)
 

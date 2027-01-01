@@ -1,7 +1,7 @@
 """Link the HD renderer into the existing .tools section for CMTS 5.3.1."""
 import struct
 
-from render_payload import BIAS, CODE, EXPORTS, UNWIND
+from .payloads.renderer import BIAS, CODE, EXPORTS, UNWIND
 
 SDL = (
     ('dimensions', 0x2c81bd, 0x33e3a0),

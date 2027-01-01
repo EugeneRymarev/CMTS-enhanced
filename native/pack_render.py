@@ -1,5 +1,5 @@
 """Generate the renderer payload using only the locally compiled renderer DLL."""
-import sys
+import argparse
 import textwrap
 import zlib
 from pathlib import Path
@@ -31,5 +31,15 @@ def generate(path):
 
 
 if __name__ == '__main__':
-    target = Path(__file__).resolve().parents[1] / 'render_payload.py'
-    target.write_text(generate(sys.argv[1]), encoding='utf-8', newline='\n')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('dll', type=Path)
+    parser.add_argument('--check', action='store_true', help='Compare without changing files')
+    args = parser.parse_args()
+    target = Path(__file__).resolve().parents[1] / 'cmts' / 'payloads' / 'renderer.py'
+    result = generate(args.dll)
+    if args.check:
+        if target.read_text(encoding='utf-8') != result:
+            raise SystemExit('Compiled renderer differs from renderer.py')
+        print('Verified renderer.py')
+    else:
+        target.write_text(result, encoding='utf-8', newline='\n')

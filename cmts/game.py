@@ -6,28 +6,8 @@ are RVAs. Only new routines, constants and instructions are included here.
 import hashlib
 import struct
 
-import cases531
-import tools531
-import legacy018
-import legacy019
-import legacy0110
-import legacy0111
-import legacy0112
-import legacy0113
-import legacy0114
-import legacy0115
-import legacy0116
-import legacy0117
-import legacy0118
-import planner_hd
-import legacy_fill_sd
-import legacy_fill_hd
-import legacy_empty_sd
-import legacy_empty_hd
-import legacy_sample_sd
-import legacy_sample_hd
-import legacy_plan_sd
-import legacy_plan_hd
+from . import cases, tools
+from .catalog import CURRENT_HD, CURRENT_SD, REVISIONS
 
 ORIGINAL = "original"
 TEXT = "text"
@@ -76,66 +56,28 @@ OLD_CASES = {k: k + "-cases-v014" for k in WITH_CASES}
 STRICT_CASES = {k: k + "-cases-v015" for k in WITH_CASES}
 PARTIAL_BOARDS = {k: k + "-cases-v016" for k in WITH_CASES}
 TRANSFER_VERSIONS = (
-    (17, WITH_CASES, cases531.RESULTS),
-    (16, PARTIAL_BOARDS, cases531.RESULTS_016),
-    (15, STRICT_CASES, cases531.RESULTS_015),
-    (14, OLD_CASES, cases531.OLD_RESULTS),
+    (17, WITH_CASES, cases.RESULTS),
+    (16, PARTIAL_BOARDS, cases.RESULTS_016),
+    (15, STRICT_CASES, cases.RESULTS_015),
+    (14, OLD_CASES, cases.OLD_RESULTS),
 )
 WITHOUT_CASES = {v: k for _, mapping, _ in TRANSFER_VERSIONS for k, v in mapping.items()}
 for _, mapping, catalog in TRANSFER_VERSIONS:
     SHA256.update({mapping[k]: result[0] for k, result in catalog.items()})
 
 WITH_TOOLS = {
-    k: ALL if k == FULL_017 else TOOLS if k == ORIGINAL else k + "-tools"
+    k: ALL if k == FULL_017 else TOOLS if k == ORIGINAL else k + REVISIONS[CURRENT_SD].suffix
     for k in SHA256
 }
-OLD_TOOLS = {k: k + "-tools-v018" for k in WITH_TOOLS}
-FIXED_TOOLS = {k: k + "-tools-v019" for k in WITH_TOOLS}
-REMAPPED_TOOLS = {k: k + "-tools-v0110" for k in WITH_TOOLS}
-RESET_TOOLS = {k: k + "-tools-v0111" for k in WITH_TOOLS}
-AREA_TOOLS = {k: k + "-tools-v0112" for k in WITH_TOOLS}
-ROTATE_TOOLS = {k: k + "-tools-v0113" for k in WITH_TOOLS}
-LIMIT_TOOLS = {k: k + "-tools-v0114" for k in WITH_TOOLS}
-CELL_TOOLS = {k: k + "-tools-v0115" for k in WITH_TOOLS}
-PREVIEW_TOOLS = {k: k + "-tools-v0116" for k in WITH_TOOLS}
-HD_TOOLS = {k: k + "-tools-v0117" for k in WITH_TOOLS}
-SD_TOOLS = {k: k + "-tools-v0118" for k in WITH_TOOLS}
-HD_PLANNER = {k: k + "-tools-v0119-hd" for k in WITH_TOOLS}
-ROOM_PLAN_SD = {k: k + "-tools-room-plan-sd" for k in WITH_TOOLS}
-ROOM_PLAN_HD = {k: k + "-tools-room-plan-hd" for k in WITH_TOOLS}
-SAMPLE_SD = {k: k + "-tools-sample-sd" for k in WITH_TOOLS}
-SAMPLE_HD = {k: k + "-tools-sample-hd" for k in WITH_TOOLS}
-EMPTY_SD = {k: k + "-tools-empty-sd" for k in WITH_TOOLS}
-EMPTY_HD = {k: k + "-tools-empty-hd" for k in WITH_TOOLS}
-FILL_SD = {k: k + "-tools-fill-sd" for k in WITH_TOOLS}
-FILL_HD = {k: k + "-tools-fill-hd" for k in WITH_TOOLS}
-TOOL_VERSIONS = (
-    ("19 HD", HD_PLANNER, planner_hd.RESULTS),
-    (19, WITH_TOOLS, tools531.RESULTS),
-    ("19-dev.4 HD", FILL_HD, legacy_fill_hd.RESULTS),
-    ("19-dev.4 SD", FILL_SD, legacy_fill_sd.RESULTS),
-    ("19-dev.3 HD", EMPTY_HD, legacy_empty_hd.RESULTS),
-    ("19-dev.3 SD", EMPTY_SD, legacy_empty_sd.RESULTS),
-    ("19-dev.2 HD", SAMPLE_HD, legacy_sample_hd.RESULTS),
-    ("19-dev.2 SD", SAMPLE_SD, legacy_sample_sd.RESULTS),
-    ("19-dev HD", ROOM_PLAN_HD, legacy_plan_hd.RESULTS),
-    ("19-dev SD", ROOM_PLAN_SD, legacy_plan_sd.RESULTS),
-    (18, SD_TOOLS, legacy0118.RESULTS),
-    (17, HD_TOOLS, legacy0117.RESULTS),
-    (16, PREVIEW_TOOLS, legacy0116.RESULTS),
-    (15, CELL_TOOLS, legacy0115.RESULTS),
-    (14, LIMIT_TOOLS, legacy0114.RESULTS),
-    (13, ROTATE_TOOLS, legacy0113.RESULTS),
-    (12, AREA_TOOLS, legacy0112.RESULTS),
-    (11, RESET_TOOLS, legacy0111.RESULTS),
-    (10, REMAPPED_TOOLS, legacy0110.RESULTS),
-    (9, FIXED_TOOLS, legacy019.RESULTS),
-    (8, OLD_TOOLS, legacy018.RESULTS),
-)
-WITHOUT_TOOLS = {v: k for _, mapping, _ in TOOL_VERSIONS for k, v in mapping.items()}
-TOOL_REVISION = {v: rev for rev, mapping, _ in TOOL_VERSIONS for v in mapping.values()}
-for _, mapping, catalog in TOOL_VERSIONS:
-    SHA256.update({mapping[k]: result[0] for k, result in catalog.items()})
+# Only the current SD branch uses the short public names "all" and "tools".
+TOOL_STATES = {
+    rev: WITH_TOOLS if rev == CURRENT_SD else {k: k + entry.suffix for k in WITH_TOOLS}
+    for rev, entry in REVISIONS.items()
+}
+WITHOUT_TOOLS = {v: k for mapping in TOOL_STATES.values() for k, v in mapping.items()}
+TOOL_REVISION = {v: rev for rev, mapping in TOOL_STATES.items() for v in mapping.values()}
+for rev, mapping in TOOL_STATES.items():
+    SHA256.update({mapping[k]: result[0] for k, result in REVISIONS[rev].payload.RESULTS.items()})
 
 # PE checksum of each deterministic result. A changed byte fails SHA-256 verification.
 CHECKSUM = {TEXT: 0x42834E, GARAGE: 0x431721, UI: 0x42876F}
@@ -173,9 +115,9 @@ def combine(*states):
     base = _combine_features(*(WITHOUT_TOOLS.get(s, s) for s in states))
     # Keep an existing HD installation on the HD branch when upgrading tools.
     revisions = {TOOL_REVISION.get(s) for s in states}
-    if 19 in revisions and any(map(tools531.uses_hd, revisions)):
-        return HD_PLANNER[base]
-    for rev, mapping, _ in TOOL_VERSIONS:
+    if CURRENT_SD in revisions and any(REVISIONS[r].hd for r in revisions if r is not None):
+        return TOOL_STATES[CURRENT_HD][base]
+    for rev, mapping in TOOL_STATES.items():
         if rev in revisions:
             return mapping[base]
     return base
@@ -250,12 +192,12 @@ def build_target(data, target):
     wanted = target
     target = WITHOUT_TOOLS.get(target, target)
     if current in WITHOUT_TOOLS:
-        data = tools531.strip(data, version=TOOL_REVISION[current])
+        data = tools.strip(data, version=TOOL_REVISION[current])
         current = WITHOUT_TOOLS[current]
         if identify(data) != current:
             raise ValueError("Controls base verification failed")
     if current in WITHOUT_CASES:
-        data = cases531.strip(data)
+        data = cases.strip(data)
         current = WITHOUT_CASES[current]
         if identify(data) != current:
             raise ValueError("Base verification failed")
@@ -280,13 +222,13 @@ def build_target(data, target):
         revision, _, catalog = next(
             entry for entry in TRANSFER_VERSIONS if entry[1][target] == requested
         )
-        buf = cases531.add(buf, catalog[target][1], revision=revision)
+        buf = cases.add(buf, catalog[target][1], revision=revision)
         if identify(buf) != requested:
             raise ValueError("Case transfer verification failed")
     if wanted in WITHOUT_TOOLS:
         revision = TOOL_REVISION[wanted]
-        catalog = next(c for v, _, c in TOOL_VERSIONS if v == revision)
-        buf = tools531.add(buf, catalog[requested][1], version=revision)
+        catalog = REVISIONS[revision].payload.RESULTS
+        buf = tools.add(buf, catalog[requested][1], version=revision)
         if identify(buf) != wanted:
             raise ValueError("Controls verification failed")
     return bytes(buf)

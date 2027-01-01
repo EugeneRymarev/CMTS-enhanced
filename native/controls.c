@@ -162,7 +162,7 @@ API P pauseLabel(P cache, String *label, int width) {
     return FN(P,0x294bf0,P,String*,int)(cache,label,width);
 }
 #ifdef CMTS_HD
-#include "graphics.h"
+#include "graphics/graphics.h"
 #endif
 typedef int (*Check)(P,P,int,int*,int,B,B*,P,Rect*);
 // The native auto-pause row already participates in panel height calculation.
@@ -307,13 +307,13 @@ static void pick(P w,P item) {
 }
 #include "gameplay.h"
 
-#include "motion.h"
-#include "wall-state.h"
+#include "graphics/motion.h"
+#include "placement/wall-state.h"
 #include "extra.h"
-#include "clipboard.h"
-#include "preview.h"
-#include "walls.h"
-#include "fill.h"
+#include "placement/clipboard.h"
+#include "placement/preview.h"
+#include "placement/walls.h"
+#include "placement/fill.h"
 
 static int shortcut(P w,P event) {
     int scan=INT(event,16);
