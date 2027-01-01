@@ -1,25 +1,28 @@
-// Ctrl+F fills only completely empty 45U cabinets. The preview owns no game
+// Ctrl+F fills empty or partially occupied 45U cabinets. The preview owns no game
 // items. Rebuild it on confirmation before dereferencing any saved inventory.
 enum { FILL_MODELS=512, FILL_SLOTS=128, FILL_RACKS=8192 };
 typedef struct {
     P def,shop,*stored;
-    int each,have;
+    int total,have;
     double price;
 } FillSupply;
+enum { AUTO_RACKS=-1, EMPTY_RACKS, PARTIAL_RACKS, ALL_RACKS };
+typedef struct { short x,z; int kind; } FillStep;
 typedef struct CabinetFill {
     P models[FILL_MODELS],targets[FILL_RACKS],items[2][MAX_PARTS];
-    int count,index,racks,slots;
+    int count,index,racks,slots,scope,present;
+    int end[FILL_RACKS];
+    FillStep steps[MAX_PARTS],layout[FILL_SLOTS];
     FillSupply supply[2]; // device, shelf
     double cost;
     U signature;
     const char *error;
     int changed,priced;
     char name[128];
-    Rect buttons[4];
+    Rect buttons[7];
     // Detached rack for the game's own slot and shelf calculations.
     _Alignas(8) B shell[0x130],child[FILL_SLOTS][0x130];
     P children[FILL_SLOTS];
-    int kind[FILL_SLOTS];
 } CabinetFill;
 
 static void fillModels(CabinetFill *f,P n) {
@@ -82,46 +85,91 @@ static int countSupply(P w,FillSupply *s,int need) {
     s->price=FN(double,0x1b99c0,P,double)(w+0x40,usd);
     return s->price>0 && s->price<1e12;
 }
-static int cabinetSlots(CabinetFill *f,P def) {
-    P shell=f->shell;
-    for (int i=0;i<0x130;i+=8) AT(volatile U,shell,i)=0;
-    PTR(shell,0x28)=def;
-    PTR(shell,0x58)=PTR(shell,0x60)=(P)f->children;
-    PTR(shell,0x68)=(P)(f->children+FILL_SLOTS);
-    int shelf=0;
-    for (int i=0;i<FILL_SLOTS;i++) {
-        P model=f->supply[shelf].def;
-        if (!model || INT(model,0)<=0 || INT(model,8)<=0) return 0;
-        Placement p;
-        FN(Placement*,0x19cae0,P,Placement*,P,P,P)(shell,&p,model,0,0);
-        FN(void,0x6b20,String*)(&p.error);
-        if (!p.ok) {
-            if (f->slots<i) --f->supply[1].each;
-            return f->slots>0 && !shelf;
-        }
-        if (p.parent!=shell || p.x<0 || p.y || p.z<0 ||
-            p.x+INT(model,0)>INT(def,0) || p.z+INT(model,8)>INT(def,8)) return 0;
-        P child=f->child[i];
-        for (int j=0;j<0x130;j+=8) AT(volatile U,child,j)=0;
-        PTR(child,0x28)=model;
-        SHORT(child,0x50)=p.x;SHORT(child,0x54)=p.z;
-        f->children[i]=child;PTR(shell,0x60)+=8;
-        f->kind[i]=shelf;
-        ++f->supply[shelf].each;
-        // Commit only levels which actually fit another device.
-        if (!shelf) f->slots=i+1;
-        int top=p.z+INT(model,8);
-        shelf=!shelf && INT(def,8)-top>INT(model,8) &&
-            FN(B,0x1a3810,P,int)(shell,top);
+// Use the same horizontal coordinate as Item::findRackSpace. Retain the
+// original child pointers only for reading. New slots belong to the preview.
+static int cabinetX(P obj) {
+    return SHORT(obj,0x50)+SHORT(obj,0x52);
+}
+static int fitsCabinet(P rackDef,P model,int x,int z) {
+    return model && x>=0 && z>=0 && INT(model,0)>0 && INT(model,8)>0 &&
+        INT(model,0)<=INT(rackDef,0)-x && INT(model,8)<=INT(rackDef,8)-z;
+}
+static int vacant(CabinetFill *f,int n,P model,int x,int z) {
+    if (!fitsCabinet(PTR(f->shell,0x28),model,x,z)) return 0;
+    for (int j=0;j<n;j++) {
+        P obj=f->children[j],def=PTR(obj,0x28);
+        int u=cabinetX(obj),v=SHORT(obj,0x54);
+        if (x<u+INT(def,0) && u<x+INT(model,0) &&
+            z<v+INT(def,8) && v<z+INT(model,8)) return 0;
     }
-    return 0;
+    return 1;
+}
+static int nextSlot(CabinetFill *f,int n,int kind,Placement *p) {
+    P model=f->supply[kind].def,shell=f->shell;
+    if (!model) return 0;
+    PTR(shell,0x60)=(P)(f->children+n);
+    FN(Placement*,0x19cae0,P,Placement*,P,P,P)(shell,p,model,0,0);
+    FN(void,0x6b20,String*)(&p->error);
+    return p->ok && p->parent==shell && !p->y && vacant(f,n,model,p->x,p->z);
+}
+static int needsShelf(CabinetFill *f,int n,int z) {
+    if (!z) return 0;
+    // The game's shelf check also returns true on a bare shelf. Do not
+    // duplicate one, even if its row is entirely empty.
+    for (int i=0;i<n;i++) {
+        P obj=f->children[i],def=PTR(obj,0x28);
+        if ((def==f->supply[1].def || INT(def,0x2b4)==5) &&
+            SHORT(obj,0x54)+INT(def,8)==z) return 0;
+    }
+    return FN(B,0x1a3810,P,int)(f->shell,z);
+}
+static int cabinetSlots(CabinetFill *f,P rack) {
+    P def=PTR(rack,0x28);
+    PTR(f->shell,0x28)=def;
+    int used=0;
+    for (P a=PTR(rack,0x58);a!=PTR(rack,0x60);a+=8) {
+        P obj=PTR(a,0);
+        if (!obj || used>=FILL_SLOTS || !fitsCabinet(def,PTR(obj,0x28),
+            cabinetX(obj),SHORT(obj,0x54))) return 0;
+        f->children[used++]=obj;
+    }
+    int count=0,pending=-1;
+    for (int n=used;n<FILL_SLOTS;n++) {
+        Placement p;
+        if (!nextSlot(f,n,0,&p) || (pending>=0 && p.z!=pending)) break;
+        int shelf=needsShelf(f,n,p.z);
+        if (shelf) {
+            int level=p.z;
+            if (pending>=0 || !nextSlot(f,n,1,&p) || p.z!=level) break;
+            pending=level+INT(f->supply[1].def,8);
+        } else {
+            pending=-1;
+            count=n-used+1;
+        }
+        P child=f->child[n];
+        PTR(child,0x28)=f->supply[shelf].def;
+        SHORT(child,0x50)=p.x;SHORT(child,0x54)=p.z;
+        f->children[n]=child;
+        f->layout[n-used]=(FillStep){p.x,p.z,shelf};
+    }
+    return count; // Exclude a trailing shelf without a device above it.
+}
+static int sameContents(P a,P b) {
+    P i=PTR(a,0x58),j=PTR(b,0x58);
+    while (i!=PTR(a,0x60) && j!=PTR(b,0x60)) {
+        P x=PTR(i,0),y=PTR(j,0);
+        if (!x || !y || PTR(x,0x28)!=PTR(y,0x28) || cabinetX(x)!=cabinetX(y) ||
+            SHORT(x,0x54)!=SHORT(y,0x54)) return 0;
+        i+=8;j+=8;
+    }
+    return i==PTR(a,0x60) && j==PTR(b,0x60);
 }
 static const char *fillQuote(P w,CabinetFill *f) {
     int ru=OPT->ru;
-    f->count=f->racks=f->slots=0;
+    f->present=f->count=f->racks=f->slots=0;
     f->priced=0;f->signature=0;f->cost=0;f->name[0]=0;
     for (int i=0;i<2;i++) {
-        f->supply[i].each=f->supply[i].have=0;
+        f->supply[i].total=f->supply[i].have=0;
         f->supply[i].stored=f->items[i];
         P head=PTR(w,i?0x800:0x420);
         if (head) fillModels(f,PTR(head,8));
@@ -130,24 +178,49 @@ static const char *fillQuote(P w,CabinetFill *f) {
     if (f->index>=f->count) { f->index=0;return fillQuote(w,f); }
     P rack=localDefinition(w,1),room=POP->room;
     if (!rack) return ru?"Нет шкафов 45U":"45U cabinets unavailable";
-    for (P a=PTR(room,0x148);a!=PTR(room,0x150);a+=8) {
-        P item=PTR(a,0);
-        if (!item || PTR(item,0x28)!=rack || PTR(item,0x58)!=PTR(item,0x60)) continue;
-        if (f->racks==FILL_RACKS || (unsigned)SHORT(item,0x56)>3)
-            return ru?"Проверьте шкафы":"Check cabinets";
-        f->targets[f->racks++]=item;
-        f->signature=f->signature*131+(U)item;
-    }
-    if (!f->racks) return ru?"Нет пустых шкафов 45U":"No empty 45U cabinets";
     String id={"shelf2x1",8,15};
     f->supply[0].def=f->models[f->index];
     f->supply[1].def=FN(P,0x169100,P,String*)(w+0xe88,&id);
-    if (!cabinetSlots(f,rack)) return ru?"Модель не подходит":"Model does not fit";
-    if (f->slots*f->racks>MAX_PARTS) return ru?"Слишком много предметов":"Too many items";
+    if (f->scope==AUTO_RACKS) {
+        f->scope=PARTIAL_RACKS;
+        for (P a=PTR(room,0x148);a!=PTR(room,0x150);a+=8) {
+            P obj=PTR(a,0);
+            if (obj && PTR(obj,0x28)==rack && PTR(obj,0x58)==PTR(obj,0x60)) {
+                f->scope=EMPTY_RACKS;break;
+            }
+        }
+    }
+    P previous=0;
+    int count=0;
+    for (P a=PTR(room,0x148);a!=PTR(room,0x150);a+=8) {
+        P item=PTR(a,0);
+        if (!item || PTR(item,0x28)!=rack || (unsigned)SHORT(item,0x56)>3) continue;
+        f->present=1;
+        int partial=PTR(item,0x58)!=PTR(item,0x60);
+        if (f->scope!=ALL_RACKS && partial!=f->scope) continue;
+        // Consecutive identical builds share a calculation, never inventory.
+        if (!previous || !sameContents(previous,item)) count=cabinetSlots(f,item);
+        previous=item;
+        if (!count) continue;
+        if (f->racks==FILL_RACKS || f->slots+count>MAX_PARTS)
+            return ru?"Слишком много предметов":"Too many items";
+        f->targets[f->racks]=item;
+        f->signature=f->signature*131+(U)item;
+        f->signature=f->signature*131+SHORT(item,0x56);
+        for (int i=0;i<count;i++) {
+            FillStep step=f->layout[i];
+            f->steps[f->slots++]=step;
+            ++f->supply[step.kind].total;
+            f->signature=f->signature*131+step.kind+2*step.x+256*step.z;
+        }
+        f->end[f->racks++]=f->slots;
+    }
+    if (!f->present) return ru?"Нет шкафов 45U":"No 45U cabinets";
+    if (!f->racks) return ru?"Нет подходящих мест":"No suitable slots";
     int missing=0;
     for (int i=0;i<2;i++) {
         FillSupply *s=f->supply+i;
-        int total=s->each*f->racks;
+        int total=s->total;
         if (!countSupply(w,s,total)) missing=1;
         if (total>s->have) f->cost+=s->price*(total-s->have);
     }
@@ -158,13 +231,22 @@ static const char *fillQuote(P w,CabinetFill *f) {
     return 0;
 }
 static void openFill(P w,P room) {
-    if (!CLIP->fill) CLIP->fill=(CabinetFill*)FN(P,0x2ebdbc,U)(sizeof(CabinetFill));
+    if (!CLIP->fill) {
+        CabinetFill *newFill=(CabinetFill*)FN(P,0x2ebdbc,U)(sizeof(CabinetFill));
+        if (newFill) {
+            for (U j=0;j<sizeof(newFill->shell);j+=8) AT(volatile U,newFill->shell,j)=0;
+            for (U j=0;j<sizeof(newFill->child);j+=8) AT(volatile U,newFill->child,j)=0;
+            PTR(newFill->shell,0x58)=(P)newFill->children;
+            PTR(newFill->shell,0x68)=(P)(newFill->children+FILL_SLOTS);
+            CLIP->fill=newFill;
+        }
+    }
     CabinetFill *f=CLIP->fill;
     if (!f) { notify(OPT->ru?"Недостаточно памяти":"Out of memory");return; }
-    f->index=f->changed=0;
+    f->index=f->changed=0;f->scope=AUTO_RACKS;
     POP->room=room;POP->shown=OPT->held=0;
     f->error=fillQuote(w,f);
-    if (!f->racks || !f->count) { POP->room=0;notify(f->error);return; }
+    if (!f->present || !f->count) { POP->room=0;notify(f->error);return; }
     POP->filling=1;
 }
 static int installUnits(P w,P room,CabinetFill *f) {
@@ -175,14 +257,15 @@ static int installUnits(P w,P room,CabinetFill *f) {
     for (int r=0;r<f->racks;r++) {
         P rack=f->targets[r];
         int turn=SHORT(rack,0x56);
-        for (int i=0;i<f->slots;i++) {
-            P item=takeUnit(w,f->supply+f->kind[i]);
+        for (int i=r?f->end[r-1]:0;i<f->end[r];i++) {
+            FillStep step=f->steps[i];
+            P item=takeUnit(w,f->supply+step.kind);
             if (!item) return 0;
             // The native slot finder swaps local X/Y on odd quarter turns.
-            short offset=SHORT(f->child[i],0x50);
+            short offset=step.x;
             Placement p;
             p.ok=1;p.parent=rack;p.x=(turn&1)?0:offset;p.y=(turn&1)?offset:0;
-            p.z=SHORT(f->child[i],0x54);
+            p.z=step.z;
             p.error.buf[0]=0;p.error.len=0;p.error.cap=15;
             SHORT(item,0x56)=turn;
             P pair[2]={item,0};
@@ -198,8 +281,8 @@ static int installUnits(P w,P room,CabinetFill *f) {
 static void fillClick(P w,P pos) {
     CabinetFill *f=CLIP->fill;
     int i=0;
-    while (i<4 && !inside(pos,f->buttons[i])) ++i;
-    if (i==4) return;
+    while (i<7 && !inside(pos,f->buttons[i])) ++i;
+    if (i==7) return;
     P room=POP->room;
     if (!i || !contains(PTR(w,0x360),PTR(w,0x368),room) || PTR(w,0xeb8) ||
         w[0x10b8] || CLIP->mode || !FN(B,0x1cc300,P)(w+0x40)) { dismiss();return; }
@@ -209,10 +292,11 @@ static void fillClick(P w,P pos) {
     double price=f->cost;
     int a=f->supply[0].have,b=f->supply[1].have;
     int wasBlocked=!!f->error;
+    if (i>=4) f->scope=i-4;
     if (i<3) f->index=(f->index+f->count+(i==1?-1:1))%f->count;
     f->error=fillQuote(w,f);
-    if (!f->count || !f->racks) { dismiss();notify(f->error);return; }
-    if (i<3 || f->error) return;
+    if (!f->count || !f->present) { dismiss();notify(f->error);return; }
+    if (i!=3 || f->error) return;
     if (wasBlocked || model!=f->models[f->index] || signature!=f->signature ||
         a!=f->supply[0].have || b!=f->supply[1].have || price!=f->cost) {
         f->changed=1;return;
@@ -227,7 +311,7 @@ static void fillDraw(P w,P pos) {
     int ru=OPT->ru;
     if (!cam || !PTR(cam,0x18)) { dismiss();return; }
     int width=INT(cam,0x30),height=INT(cam,0x34);
-    int size=width<440?width-12:428,h=280;
+    int size=width<440?width-12:428,h=316;
     if (size<330 || height<h+6) {
         dismiss();notify(ru?"Увеличьте размер окна":"Enlarge the game window");return;
     }
@@ -236,25 +320,36 @@ static void fillDraw(P w,P pos) {
     fillBox(cam,(Rect){x,y,size,h},0xff372618);
     fillBox(cam,(Rect){x,y,size,32},0xff916f3b);
     caption(assets,(Rect){x,y,size,32},ru?"ЗАПОЛНИТЬ ШКАФЫ 45U":"FILL 45U CABINETS",1);
+    int tab=(size-28)/3;
+    for (int i=0;i<3;i++) {
+        Rect b={x+12+i*(tab+2),y+38,tab,28};
+        f->buttons[4+i]=b;
+        unsigned color=f->scope==i?0xff137600:0xff644529;
+        if (inside(pos,b)) color+=0x001d1d1d;
+        fillBox(cam,b,color);
+        const char *label=i==0?(ru?"Пустые":"Empty"):i==1?(ru?"Неполные":"Partial"):(ru?"Все":"All");
+        caption(assets,b,label,1);
+    }
+    y+=36;
     char text[128];
     char *end=digits(text,f->index+1,0);
     digits(append(end," / "),f->count,0);
     caption(assets,(Rect){x+12,y+35,size-24,21},text,2);
-    digits(append(text,ru?"Пустых шкафов · ":"Empty cabinets · "),f->racks,1);
+    digits(append(text,ru?"К заполнению · ":"Cabinets to fill · "),f->racks,1);
     caption(assets,(Rect){x+12,y+35,size-24,21},text,0);
     const char *kind=INT(f->models[f->index],0x234)==21?"ASIC":"FPGA";
     fillBox(cam,(Rect){x+50,y+61,size-100,30},0xff21150e);
     caption(assets,(Rect){x+50,y+61,size-100,30},f->name[0]?f->name:kind,1);
     int col=(size-24)/4;
     for (int j=0;j<4;j++) {
-        const char *title=j==0?(ru?"Предмет":"Item"):j==1?(ru?"В шкаф":"Per rack"):
+        const char *title=j==0?(ru?"Предмет":"Item"):j==1?(ru?"Всего":"Total"):
             j==2?(ru?"Из гаража":"Garage"):(ru?"Купить":"Buy");
         Rect box={x+12+j*col,y+99,col,24};
         caption(assets,box,title,j?2:0);
         for (int k=0;k<2;k++) {
             FillSupply *s=f->supply+k;
-            int total=s->each*f->racks,used=s->have<total?s->have:total;
-            digits(text,j==1?s->each:j==2?used:total-used,1);
+            int total=s->total,used=s->have<total?s->have:total;
+            digits(text,j==1?s->total:j==2?used:total-used,1);
             box.y+=24;
             caption(assets,box,j?text:k?(ru?"Полки":"Shelves"):kind,j?2:0);
         }

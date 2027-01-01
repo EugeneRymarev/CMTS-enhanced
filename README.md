@@ -8,7 +8,7 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 ## Paste from the [rack planner](docs/CMTS-Layouts.html)
 
-This feature is in the `main` source tree (0.1.19-dev.4). Releases 0.1.17 and 0.1.18 predate it. Close the game and run `python patcher.py --patch tools` from the [extracted project](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip). The patch keeps the texture controls on HD installations and uses SD for a clean game.
+This feature is in the `main` source tree (0.1.19-dev.5). Releases 0.1.17 and 0.1.18 predate it. Close the game and run `python patcher.py --patch tools` from the [extracted project](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip). The patch keeps the texture controls on HD installations and uses SD for a clean game.
 
 1. Open the local `docs/CMTS-Layouts.html` file. Click **Copy plan** below a layout. For a single block, select it under “Block assembly” and click **Copy block**. If the browser highlights a code, press **Ctrl+C**.
 2. With an empty cursor, choose how to fill the layout.
@@ -19,15 +19,16 @@ This feature is in the `main` source tree (0.1.19-dev.4). Releases 0.1.17 and 0.
 
 The Windows clipboard contains only dimensions, cabinet and AC positions, and cabinet directions. Use smaller blocks for complex builds above the 65,536-item limit, including nested parts.
 
-## Fill empty 45U cabinets with ASICs or FPGAs
+## Fill or top up 45U cabinets
 
-Available in the **Tools** patch on `main` (0.1.19-dev.4). This works with manually placed cabinets and planner layouts.
+Available in the **Tools** patch on `main` (0.1.19-dev.5). This works with manually placed cabinets and planner layouts.
 
-1. With an empty cursor, hover over the floor of the room and press **Ctrl+F**. Finish or cancel any active area selection first.
-2. Use **<** and **>** to select a model from the shop or garage. The dialog shows the number of empty cabinets, devices and shelves per cabinet, quantities from storage, purchases and total cost.
-3. Click **Fill** to take matching loose items from the garage, starting with the most worn devices, and buy the shortfall. Staff handle mounting. **Esc**, right-click or **Cancel** closes the dialog without spending anything.
+1. Finish or cancel any area selection. With an empty cursor, hover over the floor of the room and press **Ctrl+F**.
+2. Select **Empty** for cabinets with no devices or shelves, **Partial** for cabinets that already contain at least one item, or **All** for both. The dialog starts on Empty if any empty cabinets exist, otherwise on Partial.
+3. Use **<** and **>** to choose an ASIC or FPGA model. Review the number of suitable cabinets, total devices and shelves to add, quantities from storage, purchases and total cost.
+4. Click **Fill** to take matching loose items from the garage, starting with the most worn devices, and buy the shortfall. Staff mount the new devices. **Esc**, right-click or **Cancel** closes the dialog without spending anything.
 
-For example, two cabinets that take ten ASICs and four shelves each need 20 ASICs and eight shelves. With one matching ASIC and one shelf in storage, the game buys 19 ASICs and seven shelves. Cabinets with even one shelf or device are skipped. Other rooms stay unchanged.
+For example, a ten-device cabinet with six ASICs and all four shelves has room for four compatible FPGAs. If two matching FPGAs are in storage, the game buys two more. The existing ASICs and shelves stay in place. Full cabinets and other rooms are skipped.
 
 The game checks stock and funds before placing anything. If a missing part cannot be bought or funds are insufficient, the operation stays blocked. Review changes to the quote and confirm again. The limit per operation is 8,192 cabinets and 65,536 items including shelves.
 

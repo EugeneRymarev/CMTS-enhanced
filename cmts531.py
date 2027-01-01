@@ -20,6 +20,8 @@ import legacy0116
 import legacy0117
 import legacy0118
 import planner_hd
+import legacy_fill_sd
+import legacy_fill_hd
 import legacy_empty_sd
 import legacy_empty_hd
 import legacy_sample_sd
@@ -105,9 +107,13 @@ SAMPLE_SD = {k: k + "-tools-sample-sd" for k in WITH_TOOLS}
 SAMPLE_HD = {k: k + "-tools-sample-hd" for k in WITH_TOOLS}
 EMPTY_SD = {k: k + "-tools-empty-sd" for k in WITH_TOOLS}
 EMPTY_HD = {k: k + "-tools-empty-hd" for k in WITH_TOOLS}
+FILL_SD = {k: k + "-tools-fill-sd" for k in WITH_TOOLS}
+FILL_HD = {k: k + "-tools-fill-hd" for k in WITH_TOOLS}
 TOOL_VERSIONS = (
     ("19 HD", HD_PLANNER, planner_hd.RESULTS),
     (19, WITH_TOOLS, tools531.RESULTS),
+    ("19-dev.4 HD", FILL_HD, legacy_fill_hd.RESULTS),
+    ("19-dev.4 SD", FILL_SD, legacy_fill_sd.RESULTS),
     ("19-dev.3 HD", EMPTY_HD, legacy_empty_hd.RESULTS),
     ("19-dev.3 SD", EMPTY_SD, legacy_empty_sd.RESULTS),
     ("19-dev.2 HD", SAMPLE_HD, legacy_sample_hd.RESULTS),

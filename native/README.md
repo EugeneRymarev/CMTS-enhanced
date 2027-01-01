@@ -71,8 +71,10 @@ When copying contents, the sample must be a top-level 45U cabinet in the room or
 
 For the HD payload, compile the same file with `-DCMTS_HD` and compare the output of `native.pack.pack` against `planner_hd.py`. The HD branch reuses the 0.1.17 renderer. Legacy 0.1.18 SD builds are recognized via `legacy0118.py`. The initial 0.1.19-dev import builds are retained in `legacy_plan_sd.py` and `legacy_plan_hd.py` for upgrades. Run `node tests/test_planner.cjs` for the standalone exporter and `python -m unittest discover -s tests` with Unicorn installed for native clipboard tests.
 
-## Room-wide cabinet filling in 0.1.19-dev.4
+## Room-wide cabinet filling in 0.1.19-dev.5
 
-`fill.h` handles Ctrl+F through the facility and modal input hooks. It lists distinct ASIC and FPGA definitions from the shop and loose garage inventory. Only top-level `rack2x1x45U` items with no children in the selected facility qualify. A detached cabinet uses the game's slot finder and shelf check to calculate a single repeatable layout. Odd quarter turns swap local X and Y. The placement loop uses the same game calls as ordinary placement to transfer inventory and queue work.
+`fill.h` handles Ctrl+F through the facility and modal input hooks. It lists distinct ASIC and FPGA definitions from the shop and loose garage inventory. The Empty, Partial and All tabs filter top-level `rack2x1x45U` items in the selected facility by whether they already have children.
 
-The preview and confirmation run the same inventory and price checks. A changed selection, target set, stock count or total requires review. The max heap preserves wear priority while keeping repeat picks efficient. Scratch storage is independent of the area clipboard and reused between operations. The previous dev.3 SD and HD payloads are kept in `legacy_empty_sd.py` and `legacy_empty_hd.py` for upgrades.
+A detached cabinet references the original contents for read-only geometry checks. Each candidate slot passes the game's slot finder and a separate bounds and overlap check. The shelf check can also succeed on an existing shelf, so the planner checks its height before adding one. Only shelves with a confirmed device above them enter the order. Consecutive cabinets with identical geometry reuse the slot calculation. Odd quarter turns swap local X and Y. Placement uses the game's inventory and installation calls for additions only.
+
+The preview and confirmation repeat the inventory and price checks. A change in model, target cabinets, turns, planned slots, stock counts or total requires review. A max heap preserves wear priority. Scratch storage is independent of the area clipboard. The previous dev.4 SD and HD payloads are kept in `legacy_fill_sd.py` and `legacy_fill_hd.py` for upgrades.

@@ -377,7 +377,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(game.identify(hd_plan), game.HD_PLANNER[game.FULL_017])
         for mapping, expected in ((game.ROOM_PLAN_SD, images["all"]), (game.ROOM_PLAN_HD, hd_plan),
                                   (game.SAMPLE_SD, images["all"]), (game.SAMPLE_HD, hd_plan),
-                                  (game.EMPTY_SD, images["all"]), (game.EMPTY_HD, hd_plan)):
+                                  (game.EMPTY_SD, images["all"]), (game.EMPTY_HD, hd_plan),
+                                  (game.FILL_SD, images["all"]), (game.FILL_HD, hd_plan)):
             old = game.build_target(data, mapping[game.FULL_017])
             self.assertEqual(game.build(old, "tools"), expected)
             self.assertEqual(game.build(old, "all"), expected)

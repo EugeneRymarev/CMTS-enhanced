@@ -418,6 +418,18 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(self.get(0x436708, 'I'), 0)
 
     def test_fill_empty_cabinets(self):
+        self._check_fill('empty')
+
+    def test_top_up_partial_only(self):
+        self._check_fill('partial')
+
+    def test_top_up_mixed_room(self):
+        self._check_fill('all')
+
+    def test_top_up_existing_shelf(self):
+        self._check_fill('shelf')
+
+    def _check_fill(self, mode):
         # Two empty cabinets, one partially filled and one in another room.
         w, pos, vec = self.w, self.ev+256, 0x770000
         rack, asic, fpga, shelf = (self.dst+i*1024 for i in range(4))
@@ -432,7 +444,12 @@ class ControlsTests(unittest.TestCase):
             self.put(obj+0x28, 'Q', rack)
             self.put(obj+0x50, '4h', 2*i, 4, 0, i)
         self.put(self.obj+1024+0x58, 'QQ', vec+128, vec+136)
-        self.put(vec+128, 'Q', self.obj+4096)
+        for i in range(5):
+            item = self.obj+4096+512*i
+            self.put(vec+128+8*i, 'Q', item)
+            self.put(item+32, 'dQ', .71, shelf if i==2 else asic)
+            self.put(item+80, '4h', int(i%3==1)*12, 0, (0, 0, 8, 9, 9)[i], 2)
+        original = self.cpu.mem_read(self.obj+4096, 5*512)
         for d, kind, height in [(rack, 5, 17), (asic, 21, 8), (fpga, 22, 8), (shelf, 0, 1)]:
             self.put(d, '3i', 24 if d in (rack, shelf) else 12, 12, height)
             self.put(d+0x234, 'i', kind)
@@ -459,12 +476,14 @@ class ControlsTests(unittest.TestCase):
         def space():
             parent, result, model = self.r('RCX'), self.r('RDX'), self.r('R8')
             slot = (self.get(parent+96)-self.get(parent+88))//8
-            self.assertEqual(slot == 2, model == shelf)
+            # A device and a shelf can both fit above the first pair.
+            if model == shelf:
+                self.assertEqual(slot, 2)
             self.put(result, 'Bx3hQ', slot < 5, int(slot%3 == 1)*12, 0, (0, 0, 8, 9, 9, 0)[slot], parent)
             return result
 
         self.stub(0x19cae0, space)
-        self.stub(0x1a3810, lambda: int(self.get(self.r('RCX')+96)-self.get(self.r('RCX')+88)==16))
+        self.stub(0x1a3810, lambda: int(self.r('EDX') in (8, 9)))
         money, debits, placed, labels = 1., [], [], []
 
         def floating(x):
@@ -507,9 +526,55 @@ class ControlsTests(unittest.TestCase):
             self.run_hook(0x257f5, w, self.src, 0)
             draw()
 
-        def click(x=500, y=410):
+        def click(x=500, y=430):
             self.put(pos, 'ii', x, y)
             self.run_hook(0xc475b, w, pos, 1)
+
+        partial = self.obj+1024
+        if mode == 'shelf':
+            # No empty cabinets. A shelf is already in place, and the room
+            # defaults to Partial. Both missing FPGA units are in storage.
+            self.put(self.src+0x148, 'Q', vec+48)
+            self.put(partial+96, 'Q', vec+152)
+            start()
+            click(585, 250)
+            draw()
+            self.assertIn('Cabinets to fill · 1', labels)
+            self.assertIn('Fill', labels)
+            click()
+            self.assertEqual([p[1] for p in placed], [fpga, fpga])
+            self.assertEqual([p[3] for p in placed], [(0, 0, 9), (12, 0, 9)])
+            self.assertFalse(debits)
+            self.assertEqual(original, self.cpu.mem_read(self.obj+4096, 5*512))
+            return
+        if mode in ('partial', 'all'):
+            money = 500.
+            start()
+            click(585, 250)
+            draw()
+            click(400 if mode == 'partial' else 540, 190)
+            draw()
+            n = 1 if mode == 'partial' else 3
+            self.assertIn(f'Cabinets to fill · {n}', labels)
+            if mode == 'partial':
+                # Another ASIC appeared on the bottom level since preview.
+                self.put(partial+96, 'Q', vec+144)
+                click()
+                draw()
+                self.assertIn('Quote updated', labels)
+                self.assertFalse(placed or debits)
+                click()
+                self.assertEqual([p[1] for p in placed], [shelf, fpga, fpga])
+                self.assertFalse(debits)
+            else:
+                click()
+                self.assertEqual(len(placed), 14)
+                self.assertEqual(sum(debits), -94.)
+                self.assertEqual(placed[-4][3], (12, 0, 0))
+            self.assertTrue(all(p[2]==partial and p[4]==2 for p in placed[-3:]))
+            self.assertEqual([p[3] for p in placed[-3:]], [(0, 0, 8), (0, 0, 9), (12, 0, 9)])
+            self.assertEqual(original, self.cpu.mem_read(self.obj+4096, 5*512))
+            return
 
         start()
         self.assertIn('BTC-01', labels)
@@ -519,7 +584,7 @@ class ControlsTests(unittest.TestCase):
         self.assertFalse(self.get(0x436800))
         money = 500.
         start()
-        click(585, 230)
+        click(585, 250)
         draw()
         self.assertIn('FPGA 2', labels)
         self.assertIn('62', labels)
