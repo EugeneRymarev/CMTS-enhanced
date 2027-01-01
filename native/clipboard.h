@@ -1,11 +1,11 @@
 // Rectangular clipboard. Snapshot only model, hierarchy, slot and facing.
 // A reusable arena is allocated once on the first copy. No pointers to the
 // source items are used for copies. Cuts pin identities until commit.
-enum { MAX_PARTS=16384, SELECTING=1, PREVIEW=2 };
+enum { MAX_PARTS=65536, SELECTING=1, PREVIEW=2, SAMPLE=3, IMPORT_PLAN=100 };
 typedef struct {
     P def, item, model;
     int parent, end;
-    short x,y,z,turn;
+    short x,y,z,turn,spin;
     double price;
 } Part;
 typedef struct {
@@ -24,7 +24,11 @@ typedef struct {
     P source,*blockers;
     struct Meta { U pos; int id,status; } *meta;
     struct Cover *cover;
+    struct Layout *layout;
+    unsigned sequence;
 } Clipboard;
+_Static_assert(sizeof(Clipboard)<=0x100,"clipboard overlaps popup state");
+static unsigned sequence(void);
 #define CLIP ((Clipboard*)(base()+0x436700))
 typedef struct { B ok, padding; short x,y,z; P parent; String error; } Placement;
 
@@ -49,6 +53,7 @@ static int shape(P obj,int parent,int depth) {
     p->x=SHORT(obj,0x50);
     p->y=SHORT(obj,0x52);
     p->z=SHORT(obj,0x54);
+    p->spin=0;
     p->turn=SHORT(obj,0x56);
     if (parent<0) {
         p->x-=c->left;
@@ -64,6 +69,17 @@ static int cols(P def,int turn) { return FN(int,0x169730,P,int)(def,turn); }
 static int rows(P def,int turn) { return FN(int,0x16d240,P,int)(def,turn); }
 
 typedef struct Cover { P tile,old; } Cover;
+static int prepareArea(Clipboard *c) {
+    if (!c->parts) c->parts=FN(Part*,0x2ebdbc,U)(sizeof(Part)*MAX_PARTS);
+    if (!c->parts) return 0;
+    if (!c->reserved) c->reserved=FN(P*,0x2ebdbc,U)(sizeof(P)*MAX_PARTS*2);
+    if (!c->reserved) return 0;
+    if (!c->meta) c->meta=FN(struct Meta*,0x2ebdbc,U)(MAX_PARTS*sizeof(struct Meta));
+    if (!c->blockers) c->blockers=FN(P*,0x2ebdbc,U)(MAX_PARTS*sizeof(P));
+    if (!c->cover) c->cover=FN(Cover*,0x2ebdbc,U)(256*sizeof(Cover));
+    if (!c->meta || !c->blockers || !c->cover) return 0;
+    return 1;
+}
 static void snapshot(P room,int x,int y) {
     Clipboard *c=CLIP;
     if (c->firstRoom!=room) {
@@ -73,14 +89,7 @@ static void snapshot(P room,int x,int y) {
     }
     c->mode=c->size=c->roots=c->rotation=c->previewReady=0;
     c->firstRoom=0;
-    if (!c->parts) c->parts=FN(Part*,0x2ebdbc,U)(sizeof(Part)*MAX_PARTS);
-    if (!c->parts) return;
-    if (!c->reserved) c->reserved=FN(P*,0x2ebdbc,U)(sizeof(P)*MAX_PARTS*2);
-    if (!c->reserved) return;
-    if (!c->meta) c->meta=FN(struct Meta*,0x2ebdbc,U)(MAX_PARTS*sizeof(struct Meta));
-    if (!c->blockers) c->blockers=FN(P*,0x2ebdbc,U)(MAX_PARTS*sizeof(P));
-    if (!c->cover) c->cover=FN(Cover*,0x2ebdbc,U)(256*sizeof(Cover));
-    if (!c->meta || !c->blockers || !c->cover) return;
+    if (!prepareArea(c)) return;
     c->source=c->cut?room:0;
     if (x<c->left) { int tmp=x; x=c->left; c->left=tmp; }
     if (y<c->top) { int tmp=y; y=c->top; c->top=tmp; }
@@ -97,6 +106,7 @@ static void snapshot(P room,int x,int y) {
         if (u+cols(def,turn)>x+1 || v+rows(def,turn)>y+1) continue;
         if (!shape(obj,-1,0)) { c->size=0; notify("Selection too large"); return; }
     }
+    c->sequence=sequence();
     if (!c->size) c->cut=0;
     if (c->cut && c->size) {
         c->total=0; c->purchased=c->frames=0;
@@ -256,10 +266,11 @@ static int plan(P w,int skip) {
 // Rotate the footprint around the selection, including its empty margins.
 // Keep original facings and local slots for garage matching. The game rotates
 // the actual assembly only after a successful placement check.
+static int spins(Part *p) { return (p->spin+CLIP->rotation)&3; }
 static void rotateArea(Clipboard *c) {
     for (int i=0;i<c->size;i=c->parts[i].end) {
         Part *p=c->parts+i;
-        int width=cols(p->def,(p->turn+c->rotation)&3);
+        int width=cols(p->def,(p->turn+spins(p))&3);
         int x=p->x;
         p->x=p->y;
         p->y=c->width-x-width;
@@ -272,6 +283,7 @@ static void rotateArea(Clipboard *c) {
     c->frames=0;
 }
 #include "relocate.h"
+#include "planner.h"
 // The vanilla component installer propagates PSU efficiency to the rig.
 static void updateEfficiency(P item,double factor) {
     DBL(item,0xd8)=factor;
@@ -368,7 +380,7 @@ static void paste(P w,P room,int x,int y,int answer) {
         P pair[2]={p->item,0};
         FN(void,0x48310,P,P,int)(w+0xeb8,p->item,0);
         // Rotate the held copy like RMB, without cycling to another model.
-        for (int j=0;j<c->rotation;j++)
+        for (int j=0;j<spins(p);j++)
             FN(B,0x44560,P,P,B)(w+0xeb8,w+0xe88,0);
         INT(w,0xecc)=x+p->x;
         INT(w,0xec8)=y+p->y;
@@ -419,6 +431,12 @@ static int clipAction(P w,P room,int action) {
     if (PTR(w,0xeb8) || w[0x10b8]) { cancelArea(); return 0; }
     if (action==2 && c->mode) { cancelArea(); return 1; }
     if (!FN(B,0x1cc300,P)(w+0x40)) return 0;
+    if ((req==25 || req==IMPORT_PLAN) && !c->cut && importPlan(w,room,req==IMPORT_PLAN)) return 1;
+    if (req==IMPORT_PLAN) return 1;
+    if (c->mode==SAMPLE && req!=6 && req!=27) {
+        if (action==1) selectSample(w,room);
+        return action!=0;
+    }
     if (c->mode==PREVIEW && (OPT->pending & ROTATE)) {
         OPT->pending&=~ROTATE;
         rotateArea(c);
@@ -450,7 +468,7 @@ static int clipAction(P w,P room,int action) {
 // order. Substitute a rectangle only while drawing, never during picking.
 API int areaCursor(P w,P cam,P room,int col,int row) {
     Clipboard *c=CLIP;
-    if (!c->mode) return FN(int,0x995f0,P,P,P,int,int)(w,cam,room,col,row);
+    if (!c->mode || c->mode==SAMPLE) return FN(int,0x995f0,P,P,P,int,int)(w,cam,room,col,row);
     Rect *cursor=(Rect*)(w+0xd78);
     Rect saved=*cursor;
     if (c->mode && saved.x>=0 && saved.y>=0 && !PTR(w,0xeb8)) {
@@ -473,6 +491,7 @@ static void clipStatus(P w) {
     int ru=OPT->ru;
     char buf[320], *p=buf;
     if (c->frames) { c->frames--; append(p,c->message); }
+    else if (c->mode==SAMPLE) append(p,ru?"ЛКМ · выберите шкаф 45U как образец   ПКМ · отмена":"Click a 45U cabinet to copy its contents   RMB · cancel");
     else if (c->mode==SELECTING) {
         p=append(p,ru?"ЛКМ · второй угол   ":"Click opposite corner   ");
         p=digits(p,c->left,0); *p++=','; p=digits(p,c->top,0);
@@ -506,6 +525,7 @@ static void clipStatus(P w) {
 
 static void clearSession(void) {
     WALL->map=WALL->room=0; WALL->drag=0;
+    CLIP->sequence=0;
     CLIP->mode=CLIP->size=CLIP->request=CLIP->frames=CLIP->previewReady=0;
     POP->room=0;cancelArea(); EX->zoom=0; EX->coin=EX->searched=0;
     for (int i=0;i<4;i++) BUTTONS[i].w=0;

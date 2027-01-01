@@ -101,11 +101,11 @@ class FileTests(unittest.TestCase):
             self.assertIn("материнских" if lang == "ru" else "motherboard", lines[4])
             self.assertFalse(self.backup.exists())
 
-    def test_upgrade_controls_from_018_through_0115(self):
+    def test_upgrade_controls_from_older_sd_versions(self):
         self.backup.write_bytes(self.samples["original"])
         for old in (*game.OLD_TOOLS.values(), *game.FIXED_TOOLS.values(), *game.REMAPPED_TOOLS.values(), *game.RESET_TOOLS.values(),
                     *game.AREA_TOOLS.values(), *game.ROTATE_TOOLS.values(), *game.LIMIT_TOOLS.values(),
-                    *game.CELL_TOOLS.values()):
+                    *game.CELL_TOOLS.values(), *game.PREVIEW_TOOLS.values(), *game.SD_TOOLS.values()):
             base = game.WITHOUT_TOOLS[old]
             self.source.write_bytes(self.samples[old])
             self.cli(self.source, "--patch", "tools")
@@ -373,8 +373,14 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(data[site-0xc00:site-0xc00+len(expected)], expected)
             self.assertEqual(images["all"][site-0xc00:site-0xc00+len(expected)], expected)
         hd = game.build_target(data, game.HD_TOOLS[game.FULL_017])
-        self.assertEqual(game.build(hd, "all"), images["all"])
-        self.assertEqual(game.build(hd, "tools"), images["all"])
+        hd_plan = game.build(hd, "tools")
+        self.assertEqual(game.identify(hd_plan), game.HD_PLANNER[game.FULL_017])
+        self.assertEqual(game.build(hd, "all"), hd_plan)
+        self.assertIs(game.build(hd_plan, "tools"), hd_plan)
+        self.assertEqual(tools531.strip(hd_plan, version="19 HD"), v017)
+        self.assertIn(b"Graphics HD / SD", hd_plan)
+        sd = game.build_target(data, game.SD_TOOLS[game.FULL_017])
+        self.assertEqual(game.build(sd, "tools"), images["all"])
         self.assertNotIn(b"Graphics HD / SD", images["all"])
         self.assertNotIn(b"gfx/hd4x", images["all"])
         self.assertLessEqual(both.keys() - (text | garage | power).keys(), sites)

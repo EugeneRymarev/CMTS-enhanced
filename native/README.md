@@ -1,6 +1,6 @@
 # Native routines for 5.3.1
 
-The SD patcher ships with compiled routines in `tools531.py`. Building the patcher itself requires no C compiler. To reproduce the 0.1.18 SD code with LLVM 23.1.7 for Win64 and Python with `pefile`, run these commands in a scratch checkout.
+The SD patcher ships with compiled routines in `tools531.py`. Building the patcher itself requires no C compiler. To compile the current SD code with LLVM 23.1.7 for Win64 and Python with `pefile`, run these commands in a scratch checkout.
 
 ```powershell
 clang.exe --target=x86_64-pc-windows-msvc -fno-jump-tables -Wall -Werror -O2 -ffreestanding -fno-stack-protector -funwind-tables -fno-builtin -c native/controls.c -o controls.obj
@@ -15,7 +15,7 @@ A fourth adapter passes the keyboard menu event from R14. The extension adds a s
 
 Three calls to the selection handler route mouse, keyboard and gamepad activation of Restore defaults to the same function. It clears pending actions and held directions, refreshes all six labels and writes the existing preferences format. Other rows use the original handler.
 
-The installer keeps old payloads from 0.1.8 through 0.1.17 in the legacy modules so that updating an unrelated feature can preserve an existing installation. Selecting `tools` or `all` installs 0.1.18 SD. Its settings routine omits both drawing and input handling for the graphics row. It keeps animation settings and preserves the HD preference bits for rollback.
+The installer keeps old payloads from 0.1.8 through 0.1.17 in the legacy modules so that updating an unrelated feature can preserve an existing installation. In the 0.1.18 release, selecting `tools` or `all` installs SD. Its settings routine omits both drawing and input handling for the graphics row. It keeps animation settings and preserves the HD preference bits for rollback.
 
 The installer adds one read-only executable section and uses the zero-filled end of the existing data page for preferences and input state. The original exception directory and checksum are retained for later upgrades. Changing the compiled code also requires separately verifying each supported input, recalculating its PE checksum and updating the expected output hashes. The packer intentionally leaves the verification catalogue intact.
 
@@ -58,3 +58,13 @@ The render module only applies to 0.1.17. Use the v0.1.17 tag to build the HD in
 [render531.py](../render531.py) links the renderer and its unwind records into the tools section. [dual.h](dual.h) keeps the native SD handles and chooses an HD partner using the sprite groups in [groups.h](groups.h). [graphics.h](graphics.h) draws the quality selector. The last six bytes of the 16-byte record in [profile.h](profile.h) store two animation options, a format marker and a 12-bit SD mask. Older records default to HD.
 
 [relocate.h](relocate.h) handles moves and [popup.h](popup.h) prompts for blocked placements. [walls.h](walls.h) handles dragging and costs. To check a full build, run the tests with `CMTS_ORIGINAL` set to an unmodified 5.3.1 EXE. The three texture checksums are in [textures.py](../textures.py).
+
+## Planner import in 0.1.19-dev
+
+[planner.h](planner.h) reads CF_UNICODETEXT on a paste request. The clipboard sequence number keeps an internal copy or rotated preview ahead of an unchanged system plan. Ctrl+Shift+V forces a fresh import. A pending cut takes priority until placed or cancelled.
+
+The standalone planner writes `CMTS-PLAN/1:WWWHHH:cells:checksum` with three decimal digits per dimension (1–100). Cells are in native row-major order. A dot leaves a tile untouched, 0–3 encode a cabinet origin and turn, a dash marks its second tile, and 4 places AC. The last field is the lowercase eight-digit FNV-1a checksum of the ASCII prefix through the final cell. It detects transcription errors. The reader also checks length, bounds and unique ownership of every second tile. No IDs, executable commands, prices or pointers are accepted from the clipboard.
+
+The sample comes from the room's current top-level object and must match the local 45U definition. Each root stores the turn delta from that sample. Preview, validation and placement add the same delta to the area rotation. Child slots are copied in the sample's original orientation. The regular placement routine handles costs, conflicts and rotation of attachments.
+
+For the HD payload, compile the same file with `-DCMTS_HD` and compare the output of `native.pack.pack` against `planner_hd.py`. The HD branch reuses the 0.1.17 renderer. Legacy 0.1.18 SD builds are recognized via `legacy0118.py`. Run `node tests/test_planner.cjs` for the standalone exporter and `python -m unittest discover -s tests` with Unicorn installed for native clipboard tests.

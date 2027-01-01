@@ -29,6 +29,10 @@ class ControlsTests(unittest.TestCase):
         self.stub(0x24fe0, lambda: 0)
         self.stub(0x6f40, self.assign)
         self.heap = 0x800000
+        self.put(0x33e1b0, 'Q', 0x500010)
+        self.put(0x33e1a8, 'Q', 0x500020)
+        self.stub(0x500010, lambda: 1)
+        self.cpu.mem_write(0x500020, b'\x31\xc0\xc3')
 
     def put(self, a, fmt, *v):
         self.cpu.mem_write(a, struct.pack('<' + fmt, *v))
@@ -65,7 +69,7 @@ class ControlsTests(unittest.TestCase):
             self.r(name, arg)
         for i, arg in enumerate(args[4:]):
             self.put(0x700020 + 8*i, 'Q', arg)
-        self.cpu.emu_start(0x580000 + tools531.CALLS[site][1], 0x600000, count=250000)
+        self.cpu.emu_start(0x580000 + tools531.CALLS[site][1], 0x600000, count=2000000)
         self.assertEqual(self.r('RIP'), 0x600000)
         return self.r('EAX')
 
@@ -413,6 +417,158 @@ class ControlsTests(unittest.TestCase):
         self.run_hook(0x257f5, self.w, self.src, 2)
         self.assertEqual(self.get(0x436708, 'I'), 0)
 
+    def test_planner_clipboard(self):
+        clip, text, vec = 0x436700, 0x770000, 0x77a000
+        self.cpu.mem_map(0x900000, 0x900000)
+        heap = [0x900000]
+        def allocate():
+            offset = heap[0]
+            heap[0] += (self.r("RCX")+15) & ~15
+            return offset
+        self.stub(0x2ebdbc, allocate)
+        # Mock the user32/kernel32 services, never touch the tester's clipboard.
+        dll = {}
+        sequence = [1]
+        capacity = [0]
+        closed = []
+        for i, (name, fn) in enumerate({
+            'GetClipboardSequenceNumber': lambda: sequence[0],
+            'OpenClipboard': lambda: 1, 'CloseClipboard': lambda: closed.append(1),
+            'GetClipboardData': lambda: text if self.r('ECX') == 13 else 0,
+            'GlobalSize': lambda: capacity[0], 'GlobalLock': lambda: text,
+            'GlobalUnlock': lambda: 1
+        }.items()):
+            dll[name.encode()] = 0x500080 + 16*i
+            self.stub(dll[name.encode()], fn)
+        self.stub(0x500020, lambda: dll[bytes(self.cpu.mem_read(self.r('RDX'), 40)).split(b'\0')[0]])
+        self.put(self.w+0x30, 'Q', 0x760000)
+
+        def publish(body, valid=True):
+            sequence[0] += 1
+            h = 2166136261
+            for b in body.encode():
+                h = ((h ^ b)*16777619) & 0xffffffff
+            data = (body + (f':{h:08x}' if valid else ':invalid') + '\0').encode('utf-16le')
+            capacity[0] = len(data)
+            self.cpu.mem_write(text, data)
+
+        def step(scan=0, action=0, shift=False):
+            self.put(self.ev+24, 'H', (65 if shift else 64) if scan else 0)
+            if scan:
+                self.key(scan)
+            self.run_hook(0x257f5, self.w, self.src, action)
+            return self.get(clip+8, 'i')
+
+        for bad in ('CMTS-PLAN/1:101001:4', 'CMTS-PLAN/1:003001:.0.',
+                    'CMTS-PLAN/1:002002:.10-', 'CMTS-PLAN/1:002001:..',
+                    'CMTS-PLAN/1:002001:4-', 'CMTS-PLAN/1:002001:.3'):
+            publish(bad)
+            self.assertEqual(step(25), 0)
+        code = 'CMTS-PLAN/1:004002:0-14..-.'
+        publish(code, False)
+        self.assertEqual(step(25), 0)
+        publish(code)
+        self.assertEqual(step(25), 3)
+        self.assertEqual(len(closed), 8)
+        self.assertEqual(step(action=1), 3)  # No cabinet under cursor.
+        self.assertEqual(step(action=2), 0)
+        self.assertEqual(step(25), 3)
+
+        rack, ac, chip = self.dst, self.dst+0x500, self.dst+0xa00
+        child = self.obj+0x200
+        self.put(self.src+0x198, 'Q', self.obj)
+        self.put(self.src+0x148, 'QQ', vec, vec+8)
+        self.put(vec, 'QQ', self.obj, child)
+        self.put(self.obj+0x28, 'Q', rack)
+        self.put(self.obj+0x50, '4hQQ', 12, 7, 0, 3, vec+8, vec+16)
+        self.put(child+0x28, 'Q', chip)
+        self.put(child+0x50, '4h', 0, 1, 8, 3)
+        def lookup():
+            s = self.r('RDX')
+            return {b'rack2x1x45U': rack, b'ac': ac}[bytes(self.cpu.mem_read(s, self.get(s+16)))]
+        self.stub(0x169100, lookup)
+        self.stub(0x169730, lambda: 1 + int(self.r('RCX') == rack and not self.r('EDX') & 1))
+        self.stub(0x16d240, lambda: 1 + int(self.r('RCX') == rack and self.r('EDX') & 1))
+        shop = vec+256
+        self.put(self.w+0x420, 'Q', shop)
+        self.put(shop+8, 'Q', shop+32)
+        self.put(shop+32+0x28, 'QQ', shop+128, shop+152)
+        for i, d in enumerate([rack, chip, ac]):
+            item = shop+256+512*i
+            self.put(shop+128+8*i, 'Q', item)
+            self.put(item+0x28, 'Q', d)
+        def price():
+            self.r('XMM0', int.from_bytes(struct.pack('<d', 50.), 'little'))
+        self.stub(0x19e160, price)
+        self.stub(0x1b99c0, price)
+        self.assertEqual(step(action=1), 2)
+        parts = self.get(clip)
+        self.assertEqual(self.get(clip+16, 'i'), 5)
+        self.assertEqual(self.get(clip+40, 'i'), 5)
+        self.assertEqual(self.get(clip+56, 'd'), 250.)
+        self.assertEqual([self.get(parts+56*i) for i in range(5)], [rack, chip, rack, chip, ac])
+        for i in [0, 2]:
+            self.assertEqual(self.get(parts+56*i+40, 'h'), 1+i//2)
+            self.assertEqual(self.get(parts+56*(i+1)+24, 'i'), i)
+            self.assertEqual(self.get(parts+56*(i+1)+32), self.get(child+0x50))
+        initial = bytes(self.cpu.mem_read(parts, 5*56))
+        for _ in range(4):
+            self.assertEqual(step(21), 2)
+        self.assertEqual(bytes(self.cpu.mem_read(parts, 5*56)), initial)
+        # Placement still goes through the normal validation and purchase path.
+        self.put(self.src+0x20, 'ii', 40, 40)
+        self.put(self.w+0xd78, '4i', 6, 9, 1, 1)
+        turns, slots, orders, placed = [], [], [], []
+        self.stub(0x189bf0, lambda: 0)
+        self.stub(0xeabf0, lambda: 0x790000)
+        def validate():
+            turns.append(self.get(self.w+0xed0, 'i'))
+            self.put(self.r('RDX'), 'B7xQ', 1, 0)
+        self.stub(0xb0290, validate)
+        self.stub(0x6b20, lambda: 0)
+        funds = [0.]
+        self.stub(0x1b9bf0, lambda: self.r('XMM0', int.from_bytes(struct.pack('<d', funds[0]), 'little')))
+        for address in [0xba10, 0x1a12d0, 0xf1cf0, 0xf6070, 0x29cfe0]:
+            self.stub(address, lambda: 0)
+        self.stub(0xaef40, lambda: orders.append(self.r('XMM1') & ((1 << 64)-1)))
+        self.stub(0x1a13d0, lambda: slots.append(self.get(self.r('RDX')+0x50)))
+        self.stub(0x48310, lambda: self.put(self.w+0xed0, 'i', self.get(self.r('RDX')+0x56, 'h')))
+        self.stub(0x44560, lambda: self.put(self.w+0xed0, 'i', (self.get(self.w+0xed0, 'i')+1)%4))
+        self.stub(0xc5c30, lambda: placed.append(struct.unpack('<iii', self.cpu.mem_read(self.w+0xec8, 12))))
+        self.assertEqual(step(action=1), 2)
+        self.assertEqual(turns, [0, 1, 0])
+        self.assertFalse(orders)
+        self.assertFalse(placed)
+        funds[0] = 250.
+        self.assertEqual(step(action=1), 0)
+        self.assertEqual(slots, [self.get(child+0x50)]*2)
+        self.assertEqual(len(orders), 5)
+        self.assertEqual(placed, [(9, 6, 0), (9, 8, 1), (9, 9, 0)])
+        self.assertEqual(step(25), 2)
+        self.assertEqual(step(action=2), 0)
+        self.assertEqual(step(25), 2)  # Repeat without choosing again.
+        self.assertEqual(step(25, shift=True), 3)
+        self.assertEqual(step(action=2), 0)
+        publish('CMTS-PLAN/1:001001:4')
+        self.assertEqual(step(25), 2)
+        self.assertEqual(self.get(clip+16, 'i'), 1)
+        self.assertEqual(self.get(parts), ac)
+        # A later in-game copy takes priority over the unchanged Windows plan.
+        self.put(self.w+0xd78, '4i', 12, 7, 1, 1)
+        self.assertEqual(step(6), 1)
+        self.put(self.w+0xd78, '4i', 12, 8, 1, 1)
+        self.assertEqual(step(action=1), 0)
+        self.assertEqual(step(25), 2)
+        self.assertEqual(self.get(clip+16, 'i'), 2)
+        self.assertEqual(self.get(parts), rack)
+        self.assertEqual(step(25, shift=True), 2)
+        self.assertEqual(self.get(parts), ac)
+        publish('ordinary text')
+        self.assertEqual(step(25), 2)
+        self.assertEqual(self.get(parts), ac)
+        self.assertEqual(step(25, shift=True), 0)
+        self.assertEqual(step(25), 2)
+
     def test_selection_uses_both_halves_of_racks(self):
         pos, clip, vec = self.w+0xd78, 0x436700, 0x770000
         self.put(self.ev+24, 'H', 64)
@@ -456,7 +612,7 @@ class ControlsTests(unittest.TestCase):
         self.put(clip, 'Q8i', parts, 2, 0, 3, 0, 0, 5, 3, 2)
         for i, (parent, end, x, y, facing) in enumerate([
                 (-1, 2, 3, 2, 1), (0, 2, 7, 3, 2), (-1, 3, 0, 1, 3)]):
-            self.put(parts+48*i, 'QQQii4h', self.obj, self.dst, 0, parent, end, x, y, 0, facing)
+            self.put(parts+56*i, 'QQQii4h', self.obj, self.dst, 0, parent, end, x, y, 0, facing)
         self.put(self.w+0xd78, '4i', 5, 2, 1, 1)
         self.put(self.w+0x10a8, 'B', 1)
         self.put(camera+0x90, 'Q', 77)
@@ -499,15 +655,15 @@ class ControlsTests(unittest.TestCase):
         # Two roots with an asymmetric margin and an embedded component.
         for i, (parent, end, x, y, turn) in enumerate([
                 (-1, 2, 1, 0, 0), (0, 2, 7, 3, 2), (-1, 3, 4, 1, 1)]):
-            self.put(parts+48*i, 'Q16xii4h', self.obj, parent, end, x, y, 0, turn)
+            self.put(parts+56*i, 'Q16xii4h', self.obj, parent, end, x, y, 0, turn)
         self.stub(0x169730, lambda: 1 if self.r('EDX') & 1 else 2)
         def shape():
             return (struct.unpack('<ii', self.cpu.mem_read(clip+28, 8)),
-                    *(struct.unpack('<hh', self.cpu.mem_read(parts+48*i+32, 4)) for i in (0, 2)))
+                    *(struct.unpack('<hh', self.cpu.mem_read(parts+56*i+32, 4)) for i in (0, 2)))
         def press(scan, repeat=0):
             self.key(scan, repeat=repeat)
             self.run_hook(0x257f5, self.w, self.src, 0)
-        original = bytes(self.cpu.mem_read(parts, 144))
+        original = bytes(self.cpu.mem_read(parts, 168))
         initial = shape()
         self.put(self.opt+1, 'B', 5)
         press(21)
@@ -526,7 +682,7 @@ class ControlsTests(unittest.TestCase):
         press(8)
         self.assertEqual(shape(), initial)
         self.assertEqual(self.get(clip+88, 'i'), 0)
-        self.assertEqual(bytes(self.cpu.mem_read(parts, 144)), original)
+        self.assertEqual(bytes(self.cpu.mem_read(parts, 168)), original)
 
     def test_staff_selection_and_founder(self):
         menu, item, fn, vec = self.w+0xfb8, 0x770000, 0x771000, 0x772000

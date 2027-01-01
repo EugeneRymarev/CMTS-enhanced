@@ -335,7 +335,11 @@ static int key(P game,int sym,P event,int down) {
     if (down && WALL->drag) { if(INT(event,16)==41) WALL->drag=0; return 0; }
     if (down && POP->room) { if (INT(event,16)==41) dismiss(); return 0; }
     if (down && shortcut(w,event)) {
-        if (!event[13]) { o->pending=0; CLIP->request=INT(event,16); }
+        if (!event[13]) {
+            o->pending=0;
+            int scan=INT(event,16);
+            CLIP->request=scan==25 && (AT(unsigned short,event,24)&3)?IMPORT_PLAN:scan;
+        }
         return 0;
     }
     if (down && INT(event,16)==41) { cancelArea(); CLIP->request=0; }

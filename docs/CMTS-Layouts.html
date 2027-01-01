@@ -44,6 +44,10 @@ header .bar{justify-content:flex-start;gap:6px}.lang{display:inline-flex;align-i
 @supports (height:1cqw){@media screen{article{container-type:inline-size}.map:has(.iso){height:clamp(245px,62cqw,76vh)}}}
 .iso [data-item]:hover{filter:brightness(1.24)}
 @media print{.viewbar{display:none}}
+.share{margin:10px 0 14px}.share>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#6de8d0;font-size:14px}
+.share button{background:#1b4449;color:#8ef4df;border-color:#459d94;font-weight:600}.share button:hover{background:#25575d}
+.share textarea{width:100%;margin-top:8px;background:#102331;color:white}.share p{margin:6px 0}
+@media print{.share{display:none}}
 </style>
 <main>
 <header>
@@ -685,6 +689,56 @@ function recipe(s,q){
   return (q.v?tr('Столбец ','Column '):tr('Ряд ','Row '))+(i?(q.v?s.w:s.h):1)+' '+(d?directions()[d]:'')+'　'+(ac.length?'❄ '+ac.join(', '):tr('без кондиционеров','no AC'))
  }).join('<br>')
 }
+// The game uses the opposite X axis. Convert the displayed rectangle once,
+// including the full two-tile footprint of each cabinet.
+function encodePlan(k,block){
+ const q=choices[k][mode[k]],s=block?q.sets[selection[k]]:null
+ const [left,top]=s?s.places[Math.max(placement[k],0)]:[0,0]
+ const W=s?s.w:views[k].W,H=s?s.h:views[k].H
+ const field=Array(W*H).fill('.')
+ let n=0
+ for(const [u,v,d] of q.data){
+  const w=d===0||d===2?2:1,h=d===1||d===3?2:1
+  const x=W-(u-left)-w,y=v-top
+  if(x<0||y<0||x+w>W||y+h>H)continue
+  const i=y*W+x
+  field[i]='03214'[d]
+  if(d!==4)field[i+(w===2?1:W)]='-'
+  n++
+ }
+ if(!n)throw Error('Empty plan')
+ const size=n=>String(n).padStart(3,'0')
+ const body='CMTS-PLAN/1:'+size(W)+size(H)+':'+field.join('')
+ let sum=2166136261
+ for(let i=0;i<body.length;i++)sum=Math.imul(sum^body.charCodeAt(i),16777619)
+ return body+':'+(sum>>>0).toString(16).padStart(8,'0')
+}
+async function copyPlan(k,block){
+ const out=$('copyStatus'+k),manual=$('manual'+k)
+ manual.hidden=true
+ const text=encodePlan(k,block)
+ let ok=false
+ try{await navigator.clipboard.writeText(text);ok=true}catch{}
+ if(!out.isConnected)return
+ if(!ok){
+  manual.hidden=false;manual.value=text;manual.focus();manual.select()
+  try{ok=document.execCommand('copy')}catch{}
+  if(ok)manual.hidden=true
+ }
+ out.textContent=ok?(block?tr('Блок скопирован','Block copied'):tr('План скопирован','Plan copied'))+' · Ctrl+V':
+   tr('Нажми Ctrl+C для копирования выделенного кода.','Press Ctrl+C to copy the selected code.')
+}
+function exportPanel(k,q,s){
+ if(!q.data.length)return ''
+ const all=tr('Копировать план','Copy plan'),one=tr('Копировать блок','Copy block')
+ return '<div class="share"><div><button onclick="copyPlan('+k+',false)">'+all+'</button>'+
+  (s?'<button onclick="copyPlan('+k+',true)">'+one+' · '+s.w+'×'+s.h+'</button>':'')+
+  '<span role="status" id="copyStatus'+k+'"></span></div>'+
+  '<textarea readonly hidden rows="2" id="manual'+k+'" aria-label="'+tr('Код схемы','Plan code')+'" onclick="this.select()"></textarea>'+
+  '<p class="tiny">'+tr('В игре нажми Ctrl+V и выбери шкаф 45U как образец. Проверь цену и размести схему левой кнопкой. Ctrl+Shift+V меняет образец.',
+  'Press Ctrl+V in game and select a 45U cabinet as the template. Check the cost and left-click to place. Ctrl+Shift+V changes the template.')+'</p></div>'
+}
+
 function card(k){
  const c=choices[k],q=c[mode[k]],s=q.sets[selection[k]]
  const name=a=>a.easy?tr('Сериями','Repeat'):a.mix?tr('Смешанная','Mixed'):a.v?tr('Вдоль Y','Along Y'):tr('Вдоль X','Along X')
@@ -693,6 +747,7 @@ function card(k){
  html+='<div class="corner">'+tr('Левый угол в игре','Leftmost corner in game')+'　'+coord(views[k].corner)+'　·　'+tr('План ','Plan ')+views[k].W+' × '+views[k].H+'</div>'
  html+='<div class="map" id="map'+k+'">'+(isometric?isoMap:svg)(views[k],k,q,selection[k],placement[k])+'</div><div class="row hideprint"><span class="tiny" id="xy'+k+'">'+tr('Наведи курсор на клетку','Point to a tile')+'</span><div><button onclick="scaleMap('+k+')">×'+zoom[k]+' ＋</button> <button onclick="expand('+k+')">'+(opened===k?tr('Обе схемы','Both plans'):tr('Увеличить','Enlarge'))+'</button></div></div>'
  html+='<p class="tiny">'+tr('До кондиционера в среднем '+fmt(q.avg)+' кл., максимум '+q.max+' кл.','Nearest AC in tiles · average '+fmt(q.avg)+' · maximum '+q.max)+'</p>'
+ html+=exportPanel(k,q,s)
 
  html+='<h3>'+tr('Сборка по блокам','Block assembly')+'</h3><p>'+tr('Повторы после первых образцов дают ещё '+q.repeated+' из '+q.racks+' шкафов.','Repeats after the initial blocks account for '+q.repeated+' of '+q.racks+' cabinets.')+'</p><aside><button onclick="mark('+k+',-1)" class="'+(!s?'on':'')+'">'+tr('Все','All')+'</button>'+q.sets.map((s,i)=>'<button class="'+(i===selection[k]?'on':'')+'" onclick="mark('+k+','+i+')">'+(i+1)+' · '+s.w+'×'+s.h+'　×'+s.places.length+'</button>').join('')+'</aside>'
  if(!s)return html+'<p class="tiny">'+tr('Выбери блок, чтобы увидеть места вставки, координаты и порядок сборки.','Choose a block to see its positions, coordinates and assembly steps.')+'</p>'

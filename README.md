@@ -6,6 +6,19 @@
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls, staff transfers, area copying, research estimates, hiring filters and market tools. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
+## Paste from the [rack planner](docs/CMTS-Layouts.html)
+
+This feature is in the `main` source tree (0.1.19-dev). Releases 0.1.17 and 0.1.18 predate it. Close the game and run `python patcher.py --patch tools` from the [extracted project](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip). The patch keeps the texture controls on HD installations and uses SD for a clean game.
+
+1. Open the local `docs/CMTS-Layouts.html` file. Click **Copy plan** below a layout. For a single block, select it under “Block assembly” and click **Copy block**. If the browser highlights a code, press **Ctrl+C**.
+2. With an empty cursor, press **Ctrl+V** in game. Click an installed 45U cabinet to use its contents for every cabinet in the plan. Select an empty cabinet for empty copies. AC-only blocks go straight to preview.
+3. Check the preview and estimated cost. Use **R** to rotate if enabled. Left-click to place, or right-click or press **Esc** to cancel. The game uses matching garage items and buys missing equipment on placement. Walls and floors stay unchanged.
+4. **Ctrl+V** repeats the paste. **Ctrl+Shift+V** rereads the plan so you can choose another template. After an in-game copy, **Ctrl+V** uses your latest in-game selection.
+
+The Windows clipboard contains only dimensions, cabinet and AC positions, and cabinet directions. Use smaller blocks for complex builds above the 65,536-item limit, including nested parts.
+
+## Published releases
+
 **Choose your edition.** Both patchers support the same game build. Close the game and select **1** to install all features of your chosen edition.
 
 | Edition | Graphics | Download |

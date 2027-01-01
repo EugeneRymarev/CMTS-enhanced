@@ -53,12 +53,12 @@ static int buildPreview(P w,Clipboard *c) {
         P obj=(P)(items+i);
         // Give the native rotation routine its own held-item state. Its
         // child slot transforms and draw ordering match the final paste.
-        if (c->rotation) {
+        if (spins(part)) {
             U held[11]={0};
             PTR(held,0)=obj;
             INT(held,0x18)=part->turn;
             for (int j=0;j<3;j++) PTR(held,0x20+8*j)=PTR(obj,0x58+8*j);
-            for (int j=0;j<c->rotation;j++)
+            for (int j=0;j<spins(part);j++)
                 FN(B,0x44560,P,P,B)((P)held,w+0xe88,0);
             SHORT(obj,0x56)=INT(held,0x18);
         }

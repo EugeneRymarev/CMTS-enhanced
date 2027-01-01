@@ -32,7 +32,7 @@ enum { FREE=0, REPLACE=1, BLOCKED=2 };
 static int inspect(P w,P room,Part *p,int x,int y) {
     Clipboard *c=CLIP;
     int turn=p->turn;
-    if (c->rotation) turn=(turn+c->rotation)&(FN(B,0x189bf0,P)(p->def)?1:3);
+    if (spins(p)) turn=(turn+spins(p))&(FN(B,0x189bf0,P)(p->def)?1:3);
     int u=x+p->x,v=y+p->y,wide=cols(p->def,turn),high=rows(p->def,turn);
     if (wide<1 || high<1 || u<0 || v<0 || u+wide>INT(room,0x20) ||
         v+high>INT(room,0x24) || wide>256/high) return BLOCKED;
