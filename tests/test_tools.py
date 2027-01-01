@@ -569,6 +569,70 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(step(25, shift=True), 0)
         self.assertEqual(step(25), 2)
 
+
+        # Ctrl+V above the garage never passes through the floor cursor.
+        # An occupied cabinet and a stack of empty ones share the same model.
+        native = []
+        self.stub(0x41400, lambda: native.append(self.r('R8D')) or 7)
+        def storage(action=0, scan=0, shift=False):
+            if scan:
+                self.put(self.ev+24, 'H', 65 if shift else 64)
+                self.key(scan)
+            return self.run_hook(0x25778, self.w, self.ev, action) & 255
+
+        head, node, stored = 0x7a0000, 0x7a0080, 0x7a0100
+        empty, other = self.obj+0x400, self.obj+0x600
+        self.put(self.src+0x148, 'QQ', 0, 0)
+        self.put(self.src+0x198, 'Q', 0)
+        self.put(self.w+0x800, 'Q', head)
+        self.put(head+8, 'Q', node)
+        self.put(node+0x28, 'QQ', stored, stored+24)
+        self.put(stored, 'QQQ', empty, self.obj, other)
+        self.put(empty+0x28, 'Q', rack)
+        self.put(other+0x28, 'Q', ac)
+        self.put(self.w+0x8b0, 'i', -1)
+        self.put(self.w+0xba0, 'Q', self.obj)
+        before = bytes(self.cpu.mem_read(self.obj, 0x800))
+        publish(code)
+        self.assertEqual(storage(scan=25), 7)
+        self.assertEqual(self.get(clip+8, 'i'), 3)
+        self.assertEqual(self.get(clip+12, 'i'), 0)
+        self.put(self.w+0x8b0, 'i', 0)
+        self.assertEqual(storage(1), 7)  # Garage close button still works.
+        self.put(self.w+0x8b0, 'i', -1)
+        self.put(self.w+0xba0, 'Q', 0)
+        self.assertEqual(storage(1), 7)  # Categories and empty background.
+        for invalid in [other, 0xdeadbeef]:
+            self.put(self.w+0xba0, 'Q', invalid)
+            self.assertEqual(storage(1), 1)
+            self.assertEqual(self.get(clip+8, 'i'), 3)
+        self.put(self.w+0xba0, 'Q', self.obj)
+        self.assertEqual(storage(1), 1)
+        self.assertEqual(native, [0, 1, 1])
+        self.assertEqual(self.get(clip+8, 'i'), 2)
+        self.assertEqual(self.get(clip+16, 'i'), 5)
+        self.assertEqual(self.get(parts+8), self.obj)
+        self.assertEqual(self.get(parts+2*56+8), empty)
+        self.assertEqual(self.get(parts+4*56+8), other)
+        self.assertEqual(self.get(parts+3*56+32), self.get(child+0x50))
+        self.assertEqual(self.get(clip+40, 'i'), 1)  # Just the second chip.
+        self.assertEqual(self.get(clip+56, 'd'), 50.)
+        self.assertEqual(self.get(self.w+0xeb8), 0)
+        self.assertEqual(step(action=2), 0)
+        self.assertEqual(storage(scan=25, shift=True), 7)
+        self.put(self.w+0xba0, 'Q', empty)
+        self.assertEqual(storage(1), 1)
+        self.assertEqual(self.get(clip+16, 'i'), 3)
+        self.assertEqual(self.get(parts+8), empty)
+        self.assertEqual(self.get(parts+56+8), 0)
+        self.assertEqual(step(action=2), 0)
+        self.assertEqual(step(25, shift=True), 3)
+        self.assertEqual(storage(2), 1)
+        self.assertEqual(self.get(clip+8, 'i'), 0)
+        self.assertEqual(storage(1), 7)  # Normal item pickup after cancellation.
+        self.assertEqual(len(orders), 5)
+        self.assertEqual(bytes(self.cpu.mem_read(self.obj, 0x800)), before)
+
     def test_selection_uses_both_halves_of_racks(self):
         pos, clip, vec = self.w+0xd78, 0x436700, 0x770000
         self.put(self.ev+24, 'H', 64)

@@ -424,17 +424,53 @@ static Rect selection(Clipboard *c,Rect cell) {
               (dx<0?-dx:dx)+1,(dy<0?-dy:dy)+1};
     return box;
 }
+static void startPaste(P w,int req) {
+    Clipboard *c=CLIP;
+    int ru=OPT->ru;
+    if (!c->cut && importPlan(w,req==IMPORT_PLAN)) return;
+    if (req==IMPORT_PLAN || c->mode==SAMPLE) return;
+    if (!c->size) {
+        notify(ru?"Сначала скопируйте участок · Ctrl+C":"Copy an area first · Ctrl+C");
+        return;
+    }
+    c->mode=c->frames=0;
+    if (!c->cut && !plan(w,0)) notify(ru?"Модель недоступна":"Model unavailable");
+    else c->mode=PREVIEW;
+}
+
+// The garage receives mouse events instead of the facility while hovered.
+// It has no tile cursor. Only intercept the item click while choosing a sample.
+API B storageAction(P w,P pos,int action) {
+    Clipboard *c=CLIP;
+    if (!PTR(w,0xeb8) && !w[0x10b8] && !c->cut) {
+        int req=c->request;
+        if (req==25 || req==IMPORT_PLAN) {
+            c->request=0;
+            startPaste(w,req);
+            if (action) return 1;
+        }
+        if (c->mode==SAMPLE) {
+            if (action==2) { cancelArea(); return 1; }
+            // Match World::onMouseActionStorage's close-button and item checks.
+            if (action==1 && INT(w,0x8b0) && PTR(w,0xba0)) {
+                selectSample(w,0,PTR(w,0xba0));
+                return 1;
+            }
+        }
+    }
+    return FN(B,0x41400,P,P,int)(w,pos,action);
+}
+
 static int clipAction(P w,P room,int action) {
     Clipboard *c=CLIP;
-    int req=c->request,ru=OPT->ru;
+    int req=c->request;
     c->request=0;
     if (PTR(w,0xeb8) || w[0x10b8]) { cancelArea(); return 0; }
     if (action==2 && c->mode) { cancelArea(); return 1; }
+    if (req==25 || req==IMPORT_PLAN) { startPaste(w,req); return 1; }
     if (!FN(B,0x1cc300,P)(w+0x40)) return 0;
-    if ((req==25 || req==IMPORT_PLAN) && !c->cut && importPlan(w,room,req==IMPORT_PLAN)) return 1;
-    if (req==IMPORT_PLAN) return 1;
     if (c->mode==SAMPLE && req!=6 && req!=27) {
-        if (action==1) selectSample(w,room);
+        if (action==1) selectSample(w,room,PTR(room,0x198));
         return action!=0;
     }
     if (c->mode==PREVIEW && (OPT->pending & ROTATE)) {
@@ -452,12 +488,6 @@ static int clipAction(P w,P room,int action) {
     } else if (c->mode==SELECTING && (action==1 || req==6 || req==27)) {
         snapshot(room,x,y);
         return 1;
-    } else if (req==25 && !c->size) {
-        notify(ru?"Сначала скопируйте участок · Ctrl+C":"Copy an area first · Ctrl+C");
-    } else if (req==25 && c->size) {
-        c->mode=c->frames=0;
-        if (!c->cut && !plan(w,0)) notify(ru?"Модель недоступна":"Model unavailable");
-        else c->mode=PREVIEW;
     } else if (c->mode==PREVIEW && action==1) {
         paste(w,room,x,y,0);
         return 1;
@@ -491,7 +521,7 @@ static void clipStatus(P w) {
     int ru=OPT->ru;
     char buf[320], *p=buf;
     if (c->frames) { c->frames--; append(p,c->message); }
-    else if (c->mode==SAMPLE) append(p,ru?"ЛКМ · выберите шкаф 45U как образец   ПКМ · отмена":"Click a 45U cabinet to copy its contents   RMB · cancel");
+    else if (c->mode==SAMPLE) append(p,ru?"ЛКМ · шкаф 45U в гараже или помещении   ПКМ · отмена":"Click a 45U cabinet in the garage or room   RMB · cancel");
     else if (c->mode==SELECTING) {
         p=append(p,ru?"ЛКМ · второй угол   ":"Click opposite corner   ");
         p=digits(p,c->left,0); *p++=','; p=digits(p,c->top,0);

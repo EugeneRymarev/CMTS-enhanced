@@ -8,10 +8,10 @@ An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. 
 
 ## Paste from the [rack planner](docs/CMTS-Layouts.html)
 
-This feature is in the `main` source tree (0.1.19-dev). Releases 0.1.17 and 0.1.18 predate it. Close the game and run `python patcher.py --patch tools` from the [extracted project](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip). The patch keeps the texture controls on HD installations and uses SD for a clean game.
+This feature is in the `main` source tree (0.1.19-dev.2). Releases 0.1.17 and 0.1.18 predate it. Close the game and run `python patcher.py --patch tools` from the [extracted project](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip). The patch keeps the texture controls on HD installations and uses SD for a clean game.
 
 1. Open the local `docs/CMTS-Layouts.html` file. Click **Copy plan** below a layout. For a single block, select it under “Block assembly” and click **Copy block**. If the browser highlights a code, press **Ctrl+C**.
-2. With an empty cursor, press **Ctrl+V** in game. Click an installed 45U cabinet to use its contents for every cabinet in the plan. Select an empty cabinet for empty copies. AC-only blocks go straight to preview.
+2. With an empty cursor, press **Ctrl+V** in game. Left-click a 45U cabinet **in the garage or in the room** to use its contents for every cabinet in the plan. You can open the garage before pressing **Ctrl+V**. Selecting a template leaves it in the garage until placement, when it can be used in the layout. Select an empty cabinet for empty copies. AC-only blocks go straight to preview.
 3. Check the preview and estimated cost. Use **R** to rotate if enabled. Left-click to place, or right-click or press **Esc** to cancel. The game uses matching garage items and buys missing equipment on placement. Walls and floors stay unchanged.
 4. **Ctrl+V** repeats the paste. **Ctrl+Shift+V** rereads the plan so you can choose another template. After an in-game copy, **Ctrl+V** uses your latest in-game selection.
 

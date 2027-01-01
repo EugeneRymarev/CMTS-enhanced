@@ -19,6 +19,7 @@ SITES = {
     0x76176: (0x1cc300, 'drawPreview'),
     0x286d9: (0x46d20, 'maximum'),
     0x297b3: (0x46d20, 'maximum'),
+    0x25778: (0x41400, 'storageAction'),
     0x41877: (0x48310, 'takeWorn'),
     0xb86f2: (0xf2630, 'findWorn'),
     0xb7195: (0xf2630, 'findWorn'),

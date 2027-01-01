@@ -20,6 +20,8 @@ import legacy0116
 import legacy0117
 import legacy0118
 import planner_hd
+import legacy_plan_sd
+import legacy_plan_hd
 
 ORIGINAL = "original"
 TEXT = "text"
@@ -93,9 +95,13 @@ PREVIEW_TOOLS = {k: k + "-tools-v0116" for k in WITH_TOOLS}
 HD_TOOLS = {k: k + "-tools-v0117" for k in WITH_TOOLS}
 SD_TOOLS = {k: k + "-tools-v0118" for k in WITH_TOOLS}
 HD_PLANNER = {k: k + "-tools-v0119-hd" for k in WITH_TOOLS}
+ROOM_PLAN_SD = {k: k + "-tools-room-plan-sd" for k in WITH_TOOLS}
+ROOM_PLAN_HD = {k: k + "-tools-room-plan-hd" for k in WITH_TOOLS}
 TOOL_VERSIONS = (
     ("19 HD", HD_PLANNER, planner_hd.RESULTS),
     (19, WITH_TOOLS, tools531.RESULTS),
+    ("19-dev HD", ROOM_PLAN_HD, legacy_plan_hd.RESULTS),
+    ("19-dev SD", ROOM_PLAN_SD, legacy_plan_sd.RESULTS),
     (18, SD_TOOLS, legacy0118.RESULTS),
     (17, HD_TOOLS, legacy0117.RESULTS),
     (16, PREVIEW_TOOLS, legacy0116.RESULTS),
@@ -148,10 +154,11 @@ def combine(*states):
     """Union of enabled features, retaining an older garage until upgraded."""
     base = _combine_features(*(WITHOUT_TOOLS.get(s, s) for s in states))
     # Keep an existing HD installation on the HD branch when upgrading tools.
-    if any(TOOL_REVISION.get(s) == 17 for s in states) and any(TOOL_REVISION.get(s) == 19 for s in states):
+    revisions = {TOOL_REVISION.get(s) for s in states}
+    if 19 in revisions and revisions.intersection((17, "19-dev HD")):
         return HD_PLANNER[base]
     for rev, mapping, _ in TOOL_VERSIONS:
-        if any(TOOL_REVISION.get(s) == rev for s in states):
+        if rev in revisions:
             return mapping[base]
     return base
 

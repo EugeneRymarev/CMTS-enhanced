@@ -79,19 +79,30 @@ static P localDefinition(P w,int rack) {
     if (!rack) { id.buf[0]='a';id.buf[1]='c';id.buf[2]=0;id.len=2; }
     return FN(P,0x169100,P,String*)(w+0xe88,&id);
 }
-static void selectSample(P w,P room) {
+// Check the actual top-level inventory, including the item behind a stack.
+// A stale hover or an item from a different tab must never be dereferenced.
+static int inGarage(P w,P item,P def) {
+    P head=PTR(w,0x800);
+    int key=INT(def,0x230);
+    for (P n=head?PTR(head,8):0;n && !n[0x19];) {
+        int k=INT(n,0x20);
+        if (key==k) return contains(PTR(n,0x28),PTR(n,0x30),item);
+        n=PTR(n,key<k?0:16);
+    }
+    return 0;
+}
+static void selectSample(P w,P room,P sample) {
     Clipboard *c=CLIP;
     Layout *l=c->layout;
     int ru=OPT->ru;
-    P sample=0,ac=0;
+    P ac=0;
     if (l->racks) {
-        sample=PTR(room,0x198);
-        if (!sample || !rootIn(room,sample) || !PTR(sample,0x28) ||
-            PTR(sample,0x28)!=localDefinition(w,1) || (unsigned)SHORT(sample,0x56)>3) {
-            notify(ru?"Выберите шкаф 45U в помещении":"Select a 45U cabinet in the room");
+        P def=sample?localDefinition(w,1):0;
+        if (!def || !(room?rootIn(room,sample):inGarage(w,sample,def)) ||
+            PTR(sample,0x28)!=def || (unsigned)SHORT(sample,0x56)>3) {
+            notify(ru?"Выберите шкаф 45U в гараже или помещении":"Select a 45U cabinet in the garage or room");
             return;
         }
-        P def=PTR(sample,0x28);
         for (int t=0;t<4;t++) if (cols(def,t)!=2-(t&1) || rows(def,t)!=1+(t&1)) goto unavailable;
     }
     if (l->ac) {
@@ -132,7 +143,7 @@ unavailable:
 }
 // Do not reread the same system data after an internal copy or rotation.
 // Ctrl+Shift+V explicitly starts a new import, including template selection.
-static int importPlan(P w,P room,int force) {
+static int importPlan(P w,int force) {
     Clipboard *c=CLIP;
     unsigned token=sequence();
     if (!force && token && token==c->sequence && c->size) return 0;
@@ -148,7 +159,7 @@ static int importPlan(P w,P room,int force) {
         c->sequence=token;
         c->size=c->roots=0;
         c->mode=SAMPLE;
-        if (!c->layout->racks) selectSample(w,room);
+        if (!c->layout->racks) selectSample(w,0,0);
     }
     return 1;
 }
