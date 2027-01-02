@@ -446,6 +446,15 @@ class ControlsTests(unittest.TestCase):
     def test_top_up_existing_shelf(self):
         self._check_fill('shelf')
 
+    def test_fill_confirmation_off_floor(self):
+        self._check_fill('off_floor')
+
+    def test_fill_miners_need_intermediate_shelves(self):
+        self._check_fill('miners')
+
+    def test_fill_invalid_room_does_not_spend(self):
+        self._check_fill('gone')
+
     def _check_fill(self, mode):
         # Two empty cabinets, one partially filled and one in another room.
         w, pos, vec = self.w, self.ev+256, 0x770000
@@ -493,6 +502,13 @@ class ControlsTests(unittest.TestCase):
         def space():
             parent, result, model = self.r('RCX'), self.r('RDX'), self.r('R8')
             slot = (self.get(parent+96)-self.get(parent+88))//8
+            if mode == 'miners':
+                # The native slot finder rejects direct placement over type 6
+                # even for the shelf. Only a shelf can support the next row.
+                level, col = divmod(slot, 3)
+                self.put(result, 'Bx3hQ', slot < 14 and col != 2 and model == asic,
+                         12*col, 0, level*9, parent)
+                return result
             # A device and a shelf can both fit above the first pair.
             if model == shelf:
                 self.assertEqual(slot, 2)
@@ -500,7 +516,7 @@ class ControlsTests(unittest.TestCase):
             return result
 
         self.stub(0x19cae0, space)
-        self.stub(0x1a3810, lambda: int(self.r('EDX') in (8, 9)))
+        self.stub(0x1a3810, lambda: int(self.r('EDX') in (8, 17, 26, 35) if mode == 'miners' else self.r('EDX') in (8, 9)))
         money, debits, placed, labels = 1., [], [], []
 
         def floating(x):
@@ -548,6 +564,30 @@ class ControlsTests(unittest.TestCase):
             self.run_hook(0xc475b, w, pos, 1)
 
         partial = self.obj+1024
+        if mode in ('miners', 'gone', 'off_floor'):
+            money = 500.
+            self.put(self.src+0x150, 'Q', vec+40)
+            self.put(rack+8, 'i', 45 if mode == 'miners' else 17)
+            self.put(asic+0x2b4, 'i', 6)
+            self.put(shelf+0x2b4, 'i', 5)
+            start()
+            self.assertIn('Cabinets to fill · 1', labels)
+            if mode == 'gone':
+                self.put(w+0x368, 'Q', vec)
+                click()
+                self.assertFalse(placed or debits)
+                return
+            if mode == 'off_floor':
+                # The game invalidates the tile cursor as the mouse moves
+                # over the dialog. The room and its contents are unchanged.
+                self.stub(0x1cc300, lambda: 0)
+            click()
+            self.assertFalse(self.get(0x436800))
+            levels = 5 if mode == 'miners' else 2
+            self.assertEqual([p[1] for p in placed], [asic, asic, shelf]*(levels-1)+[asic, asic])
+            self.assertEqual([p[3][2] for p in placed], [9*(i//3)+8*(i%3==2) for i in range(3*levels-1)])
+            self.assertEqual(sum(debits), -(10.*(2*levels-1)+2.*(levels-2)))
+            return
         if mode == 'shelf':
             # No empty cabinets. A shelf is already in place, and the room
             # defaults to Partial. Both missing FPGA units are in storage.

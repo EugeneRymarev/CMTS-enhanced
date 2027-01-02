@@ -123,6 +123,31 @@ static int needsShelf(CabinetFill *f,int n,int z) {
     }
     return FN(B,0x1a3810,P,int)(f->shell,z);
 }
+// ASICs and FPGAs (support type 6) cannot directly support another
+// device. The native finder rejects the next device before it can suggest
+// a shelf. Try a full-width shelf on the detached preview only. It becomes
+// part of the quote only if the next device fits immediately above it.
+static int shelfAboveMiners(CabinetFill *f,int n,Placement *p) {
+    P rack=PTR(f->shell,0x28),shelf=f->supply[1].def,model=f->supply[0].def;
+    if (!shelf || INT(shelf,0)!=INT(rack,0) || INT(shelf,8)!=1) return 0;
+    int level=0;
+    for (int i=0;i<n;i++) {
+        P item=f->children[i],def=PTR(item,0x28);
+        int top=SHORT(item,0x54)+INT(def,8);
+        if (top>level) level=top;
+    }
+    if (!vacant(f,n,shelf,0,level) || !fitsCabinet(rack,model,0,level+1)) return 0;
+    int covered=0;
+    for (int i=0;i<n;i++) {
+        P item=f->children[i],def=PTR(item,0x28);
+        if (SHORT(item,0x54)+INT(def,8)!=level) continue;
+        if (INT(def,0x2b4)!=6) return 0;
+        covered+=INT(def,0);
+    }
+    if (covered!=INT(rack,0) || !needsShelf(f,n,level)) return 0;
+    p->x=0;p->z=(short)level;
+    return 1;
+}
 static int cabinetSlots(CabinetFill *f,P rack) {
     P def=PTR(rack,0x28);
     PTR(f->shell,0x28)=def;
@@ -136,12 +161,18 @@ static int cabinetSlots(CabinetFill *f,P rack) {
     int count=0,pending=-1;
     for (int n=used;n<FILL_SLOTS;n++) {
         Placement p;
-        if (!nextSlot(f,n,0,&p) || (pending>=0 && p.z!=pending)) break;
-        int shelf=needsShelf(f,n,p.z);
+        int device=nextSlot(f,n,0,&p);
+        if (pending>=0 && (!device || p.z!=pending)) break;
+        int shelf=!device || needsShelf(f,n,p.z);
         if (shelf) {
-            int level=p.z;
-            if (pending>=0 || !nextSlot(f,n,1,&p) || p.z!=level) break;
-            pending=level+INT(f->supply[1].def,8);
+            if (pending>=0) break;
+            if (!device) {
+                if (!shelfAboveMiners(f,n,&p)) break;
+            } else {
+                int level=p.z;
+                if (!nextSlot(f,n,1,&p) || p.z!=level) break;
+            }
+            pending=p.z+INT(f->supply[1].def,8);
         } else {
             pending=-1;
             count=n-used+1;
@@ -284,8 +315,10 @@ static void fillClick(P w,P pos) {
     while (i<7 && !inside(pos,f->buttons[i])) ++i;
     if (i==7) return;
     P room=POP->room;
+    // Ctrl+F already captured the room. Moving to a dialog button can
+    // invalidate the floor cursor even though the room is still valid.
     if (!i || !contains(PTR(w,0x360),PTR(w,0x368),room) || PTR(w,0xeb8) ||
-        w[0x10b8] || CLIP->mode || !FN(B,0x1cc300,P)(w+0x40)) { dismiss();return; }
+        w[0x10b8] || CLIP->mode) { dismiss();return; }
     POP->shown=f->changed=0;
     P model=f->models[f->index];
     U signature=f->signature;

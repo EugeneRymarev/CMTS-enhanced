@@ -8,6 +8,7 @@ from .payloads.legacy import (
     legacy0112, legacy0113, legacy0114, legacy0115,
     legacy0116, legacy0117, legacy0118,
     legacy_plan_sd, legacy_plan_hd, legacy_sample_sd, legacy_sample_hd,
+    legacy_0119_sd, legacy_0119_hd,
     legacy_topup_sd, legacy_topup_hd,
     legacy_empty_sd, legacy_empty_hd, legacy_fill_sd, legacy_fill_hd,
 )
@@ -19,13 +20,15 @@ class Revision(NamedTuple):
     hd: bool = False
 
 
-CURRENT_SD = 19
-CURRENT_HD = "19 HD"
+CURRENT_SD = 20
+CURRENT_HD = "20 HD"
 
 # Suffixes are stable identifiers for existing installations.
 REVISIONS = {
-    CURRENT_HD: Revision(controls_hd, "-tools-v0119-hd", hd=True),
+    CURRENT_HD: Revision(controls_hd, "-tools-v0120-hd", hd=True),
     CURRENT_SD: Revision(controls_sd, "-tools"),
+    "19 HD": Revision(legacy_0119_hd, "-tools-v0119-hd", hd=True),
+    19: Revision(legacy_0119_sd, "-tools-v0119-sd"),
     "19-dev.5 HD": Revision(legacy_topup_hd, "-tools-topup-hd", hd=True),
     "19-dev.5 SD": Revision(legacy_topup_sd, "-tools-topup-sd"),
     "19-dev.4 HD": Revision(legacy_fill_hd, "-tools-fill-hd", hd=True),

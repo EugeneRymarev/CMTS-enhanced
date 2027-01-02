@@ -10,7 +10,7 @@ import tempfile
 
 from cmts import game, textures
 
-VERSION = "0.1.19"
+VERSION = "0.1.20"
 
 
 def bundled_edition():

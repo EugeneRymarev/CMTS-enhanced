@@ -2,13 +2,13 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**0.1.19 · Windows x64** · [Download HD](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-HD.exe) · [Download SD](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-SD.exe) · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.19)
+**0.1.20 · Windows x64** · [Download HD](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.20/CMTS-enhanced-HD.exe) · [Download SD](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.20/CMTS-enhanced-SD.exe) · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.20)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls, staff transfers, area copying, research estimates, hiring filters and market tools. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
 ## Paste from the [rack planner](docs/CMTS-Layouts.html)
 
-In either edition of 0.1.19, select **1** or use `--patch tools`. Hover over a room in the right sidebar to get its dimensions for the planner. The tooltip shows the plot width and height in tiles alongside the total area, for example **XMR (2116 tiles) · 46 × 46**.
+In either edition of 0.1.20, select **1** or use `--patch tools`. Hover over a room in the right sidebar to get its dimensions for the planner. The tooltip shows the plot width and height in tiles alongside the total area, for example **XMR (2116 tiles) · 46 × 46**.
 
 1. Open the local `docs/CMTS-Layouts.html` file. Click **Copy plan** below a layout. For a single block, select it under “Block assembly” and click **Copy block**. If the browser highlights a code, press **Ctrl+C**.
 2. With an empty cursor, choose how to fill the layout.
@@ -21,7 +21,9 @@ The Windows clipboard contains only dimensions, cabinet and AC positions, and ca
 
 ## Fill or top up 45U cabinets
 
-Both editions of 0.1.19 support manually placed cabinets and planner layouts.
+**Fixed in 0.1.20.** The Fill button works even when there is no floor tile behind it. For ASIC BTC-01, the estimate now includes all five levels of an empty 45U cabinet. Each cabinet holds 10 devices and 4 shelves. Check the updated cost before confirming, especially when filling an entire room.
+
+Both editions of 0.1.20 support manually placed cabinets and planner layouts.
 
 1. Finish or cancel any area selection. With an empty cursor, hover over the floor of the room and press **Ctrl+F**.
 2. Select **Empty** for cabinets with no devices or shelves, **Partial** for cabinets that already contain at least one item, or **All** for both. The dialog starts on Empty if any empty cabinets exist, otherwise on Partial.
@@ -38,8 +40,8 @@ The game checks stock and funds before placing anything. If a missing part canno
 
 | Edition | Graphics | Download |
 | --- | --- | --- |
-| **0.1.19 SD** | Original textures. No quality selector. | [9.39 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-SD.exe) |
-| **0.1.19 HD** | HD ×4 with 12 independent switches. | [94.87 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-HD.exe) |
+| **0.1.20 SD** | Original textures. No quality selector. | [9.52 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.20/CMTS-enhanced-SD.exe) |
+| **0.1.20 HD** | HD ×4 with 12 independent switches. | [95.00 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.20/CMTS-enhanced-HD.exe) |
 
 - **Large farms.** Zoom out two more steps. In the pause menu you can disable equipment animations permanently or only while zoomed out.
 - **Moving equipment.** Press **Ctrl+X** on one corner and click the opposite corner. Rotate the preview with **R** if enabled. Left-click to move or right-click to cancel. If some items cannot fit, the game asks before sending them to the garage. **Ctrl+V** offers partial placement or replacement where possible. Reused, fully assembled garage racks keep the installation state of their contents.
@@ -70,7 +72,7 @@ The game checks stock and funds before placing anything. If a missing part canno
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1–0.1.18?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `--patch tools`. This preserves your installed transfer rules and backup.
+**Upgrading from 0.1–0.1.19?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `--patch tools`. This preserves your installed transfer rules and backup.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -111,7 +113,7 @@ With `-o`, the input is unchanged. A new copy inherits any fixes already present
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.19.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep the extracted directory structure intact. Running the script needs no external packages.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.20.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep the extracted directory structure intact. Running the script needs no external packages.
 
 The script preserves HD on upgrades and defaults to SD on a clean install. Add `--edition hd` or `--edition sd` to `--patch all` or `--patch tools` to choose explicitly. For HD, clone the repository with Git. The ZIP omits `gfx/hd4x`.
 
@@ -284,7 +286,7 @@ The first four comparisons render the original SD and 0.1.17 HD atlases at match
 | --- | --- |
 | Garage, market, phone and settings use the original green buttons. | HD gives each symbol its own color on a dark button. |
 
-**Updated HD icons.** Version 0.1.19 centers the X and aligns the chair back and legs. If older icons remain, close the game, move `build.png` and `pack.png` from `gfx/hd4x` to a separate backup folder, then run HD and choose **1** again.
+**Updated HD icons.** Version 0.1.20 centers the X and aligns the chair back and legs. If older icons remain, close the game, move `build.png` and `pack.png` from `gfx/hd4x` to a separate backup folder, then run HD and choose **1** again.
 
 #### 44. Choose graphics by category
 
@@ -292,7 +294,7 @@ The first four comparisons render the original SD and 0.1.17 HD atlases at match
 
 | Before | After |
 | --- | --- |
-| Every category uses SD in the original game and in 0.1.19 SD. | **0.1.19 HD only.** In **Esc → Graphics HD / SD**, pick All HD, All SD or mix 12 categories. The game remembers your choices. |
+| Every category uses SD in the original game and in 0.1.20 SD. | **0.1.20 HD only.** In **Esc → Graphics HD / SD**, pick All HD, All SD or mix 12 categories. The game remembers your choices. |
 
 <a id="gameplay-17"></a>
 

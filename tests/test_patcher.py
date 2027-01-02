@@ -80,7 +80,7 @@ class FileTests(unittest.TestCase):
                     self.assertIn(str(self.source), self.cli("--status"))
 
     def test_switch_editions_and_restore_hd_backup(self):
-        hd = game.TOOL_STATES["19 HD"][game.FULL_017]
+        hd = game.TOOL_STATES[game.CURRENT_HD][game.FULL_017]
         self.source.write_bytes(self.samples[hd])
         with patch.object(patcher.textures, 'install', return_value=[]) as install:
             self.cli(self.source, "--edition", "sd", "--patch", "tools")
@@ -101,7 +101,7 @@ class FileTests(unittest.TestCase):
             self.cli(self.source, "--edition", "hd", "--patch", "text")
             install.assert_not_called()
             self.cli(self.source, "--edition", "hd", "--patch", "all")
-            self.assertEqual(self.source.read_bytes(), self.samples[game.TOOL_STATES["19 HD"][game.FULL_017]])
+            self.assertEqual(self.source.read_bytes(), self.samples[game.TOOL_STATES[game.CURRENT_HD][game.FULL_017]])
             with patch.object(patcher, "publish") as publish:
                 self.cli(self.source, "--edition", "hd", "--patch", "all")
                 publish.assert_not_called()
@@ -115,7 +115,7 @@ class FileTests(unittest.TestCase):
 
     def test_switch_rejects_backup_with_extra_features(self):
         self.source.write_bytes(self.samples[game.TOOLS])
-        self.backup.write_bytes(self.samples[game.TOOL_STATES["19 HD"][game.FULL_017]])
+        self.backup.write_bytes(self.samples[game.TOOL_STATES[game.CURRENT_HD][game.FULL_017]])
         self.cli(self.source, "--restore", result=1)
         self.assertEqual(self.source.read_bytes(), self.samples[game.TOOLS])
 
@@ -412,21 +412,21 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(images["all"][site-0xc00:site-0xc00+len(expected)], expected)
         hd = game.build_target(data, game.TOOL_STATES[17][game.FULL_017])
         hd_plan = game.build(hd, "tools")
-        self.assertEqual(game.identify(hd_plan), game.TOOL_STATES["19 HD"][game.FULL_017])
+        self.assertEqual(game.identify(hd_plan), game.TOOL_STATES[game.CURRENT_HD][game.FULL_017])
         for version, mapping in game.TOOL_STATES.items():
-            if not str(version).startswith("19-dev"):
+            if version not in (19, "19 HD") and not str(version).startswith("19-dev"):
                 continue
-            expected = hd_plan if version.endswith(" HD") else images["all"]
+            expected = hd_plan if str(version).endswith(" HD") else images["all"]
             old = game.build_target(data, mapping[game.FULL_017])
             self.assertEqual(game.build(old, "tools"), expected)
             self.assertEqual(game.build(old, "all"), expected)
             self.assertIs(game.build(old, "text"), old)
         self.assertEqual(game.build(hd, "all"), hd_plan)
         self.assertIs(game.build(hd_plan, "tools"), hd_plan)
-        self.assertEqual(tools.strip(hd_plan, version="19 HD"), v017)
+        self.assertEqual(tools.strip(hd_plan, version=game.CURRENT_HD), v017)
         self.assertIn(b"Graphics HD / SD", hd_plan)
         self.assertEqual(game.build_target(hd_plan, game.ALL), images["all"])
-        self.assertEqual(game.build_target(images["all"], game.TOOL_STATES["19 HD"][game.FULL_017]), hd_plan)
+        self.assertEqual(game.build_target(images["all"], game.TOOL_STATES[game.CURRENT_HD][game.FULL_017]), hd_plan)
         sd = game.build_target(data, game.TOOL_STATES[18][game.FULL_017])
         self.assertEqual(game.build(sd, "tools"), images["all"])
         self.assertNotIn(b"Graphics HD / SD", images["all"])
