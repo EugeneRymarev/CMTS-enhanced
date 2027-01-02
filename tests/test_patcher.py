@@ -35,7 +35,8 @@ class FileTests(unittest.TestCase):
             self.addCleanup(mock.stop)
 
     def fake_build(self, data, mode):
-        return self.samples[game.combine(game.identify(data), mode)]
+        self.assertTrue(game.includes(mode, game.identify(data)))
+        return self.samples[mode]
 
     def cli(self, *args, result=0):
         out = io.StringIO()
@@ -77,6 +78,46 @@ class FileTests(unittest.TestCase):
                     self.assertEqual(patcher.get_path(None), self.source)
                 with patch("builtins.input", return_value=f'"{self.folder}"'):
                     self.assertIn(str(self.source), self.cli("--status"))
+
+    def test_switch_editions_and_restore_hd_backup(self):
+        hd = game.TOOL_STATES["19 HD"][game.FULL_017]
+        self.source.write_bytes(self.samples[hd])
+        with patch.object(patcher.textures, 'install', return_value=[]) as install:
+            self.cli(self.source, "--edition", "sd", "--patch", "tools")
+            self.assertEqual(self.source.read_bytes(), self.samples[game.ALL])
+            install.assert_not_called()
+            self.assertEqual(self.backup.read_bytes(), self.samples[hd])
+            self.cli(self.source, "--restore")
+            self.assertEqual(self.source.read_bytes(), self.samples[hd])
+            self.cli(self.source, "--edition", "sd", "--patch", "all")
+            self.cli(self.source, "--edition", "hd", "--patch", "tools")
+            self.assertEqual(self.source.read_bytes(), self.samples[hd])
+            install.assert_called_once_with(self.folder)
+            self.assertEqual(self.backup.read_bytes(), self.samples[hd])
+
+    def test_hd_textures_only_for_explicit_gameplay_installs(self):
+        with patch.object(patcher.textures, "install", return_value=[]) as install:
+            self.cli(self.source, "--edition", "hd", "--status")
+            self.cli(self.source, "--edition", "hd", "--patch", "text")
+            install.assert_not_called()
+            self.cli(self.source, "--edition", "hd", "--patch", "all")
+            self.assertEqual(self.source.read_bytes(), self.samples[game.TOOL_STATES["19 HD"][game.FULL_017]])
+            with patch.object(patcher, "publish") as publish:
+                self.cli(self.source, "--edition", "hd", "--patch", "all")
+                publish.assert_not_called()
+            self.assertEqual(install.call_count, 2)
+            self.assertEqual(self.backup.read_bytes(), self.samples[game.ORIGINAL])
+
+    def test_hd_texture_error_does_not_replace_executable(self):
+        with patch.object(patcher.textures, "install", side_effect=ValueError("bad atlas")):
+            self.cli(self.source, "--edition", "hd", "--patch", "all", result=1)
+            self.assertEqual(self.source.read_bytes(), self.samples[game.ORIGINAL])
+
+    def test_switch_rejects_backup_with_extra_features(self):
+        self.source.write_bytes(self.samples[game.TOOLS])
+        self.backup.write_bytes(self.samples[game.TOOL_STATES["19 HD"][game.FULL_017]])
+        self.cli(self.source, "--restore", result=1)
+        self.assertEqual(self.source.read_bytes(), self.samples[game.TOOLS])
 
     def test_menu(self):
         for number, mode in patcher.MENU.items():
@@ -384,6 +425,8 @@ class BuildTests(unittest.TestCase):
         self.assertIs(game.build(hd_plan, "tools"), hd_plan)
         self.assertEqual(tools.strip(hd_plan, version="19 HD"), v017)
         self.assertIn(b"Graphics HD / SD", hd_plan)
+        self.assertEqual(game.build_target(hd_plan, game.ALL), images["all"])
+        self.assertEqual(game.build_target(images["all"], game.TOOL_STATES["19 HD"][game.FULL_017]), hd_plan)
         sd = game.build_target(data, game.TOOL_STATES[18][game.FULL_017])
         self.assertEqual(game.build(sd, "tools"), images["all"])
         self.assertNotIn(b"Graphics HD / SD", images["all"])

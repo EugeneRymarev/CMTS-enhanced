@@ -8,9 +8,17 @@ import stat
 import sys
 import tempfile
 
-from cmts import game
+from cmts import game, textures
 
-VERSION = "0.1.19-dev.5"
+VERSION = "0.1.19"
+
+
+def bundled_edition():
+    if not getattr(sys, "frozen", False):
+        return "auto"
+    return "hd" if textures.BUNDLE.is_dir() else "sd"
+
+
 DEFAULT_GAME_DIR = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator"
 )
@@ -35,7 +43,7 @@ def label(state):
         return tr("controls, staff transfers and gameplay tools", "управление, перевод сотрудников и игровые инструменты")
     if state in game.WITHOUT_TOOLS:
         base = game.WITHOUT_TOOLS[state]
-        suffix = f" (0.1.{game.TOOL_REVISION[state]})" if state not in game.WITH_TOOLS.values() else ""
+        suffix = f" (0.1.{game.TOOL_REVISION[state]})" if state not in game.WITH_TOOLS.values() else " (SD)"
         prefix = "" if base == game.ORIGINAL else label(base) + " + "
         return prefix + label(game.TOOLS) + suffix
     if state == game.CASES:
@@ -132,7 +140,7 @@ def ensure_backup(path, data):
     if saved is None:
         publish(backup, data, None, path.stat().st_mode)
         print(tr("Backup created", "Создана резервная копия"), backup)
-    elif game.combine(game.identify(saved), game.identify(data)) != game.identify(data):
+    elif not game.includes(game.identify(data), game.identify(saved)):
         raise PatchError(tr("Conflicting backup", "Несовместимая резервная копия") + f" — {backup}")
 
 
@@ -142,14 +150,19 @@ def restore(path):
     if current == backup:
         print(tr("Already restored. No changes.", "Файл уже восстановлен. Изменений нет."))
         return
-    if game.combine(game.identify(backup), game.identify(current)) != game.identify(current):
+    if not game.includes(game.identify(current), game.identify(backup)):
         raise PatchError(tr("Backup does not match this installation",
                             "Резервная копия не подходит для этой установки"))
     publish(path, backup, current, path.stat().st_mode)
     print(tr("Restored", "Восстановлено"), path, f"({label(game.identify(backup))})")
 
 
-def apply(source, request, *, output=None):
+def install_hd(directory):
+    for path in textures.install(directory):
+        print(tr("Kept existing HD texture", "Сохранена существующая HD-текстура"), path)
+
+
+def apply(source, request, *, output=None, edition="auto"):
     if request not in game.MODES:
         raise PatchError(tr("Invalid selection", "Некорректный выбор"))
     original = read_known(source)
@@ -167,8 +180,14 @@ def apply(source, request, *, output=None):
                             "По этому пути лежит оригинал игры. Выберите другое имя."))
     existing = game.identify(old) if old is not None else game.ORIGINAL
     wanted = game.combine(current, existing, request)
+    with_tools = request in (game.ALL, game.TOOLS)
+    if with_tools:
+        wanted = game.select_edition(wanted, edition)
+    hd = with_tools and edition == "hd"
     if old is not None and wanted == existing:
-        print(tr("Already applied. No changes.", "Уже применено. Изменений нет."),
+        if hd:
+            install_hd(dest.parent)
+        print(tr("Already applied to the EXE.", "Уже применено к EXE."),
               dest, f"({label(existing)})")
         return
     # Older garage code can come from either file. Use it as the seed when
@@ -185,18 +204,27 @@ def apply(source, request, *, output=None):
         ensure_backup(source, original)
     if read_known(source) != original:
         raise PatchError(tr("Input changed during patching", "Входной файл изменился во время работы"))
+    if hd:
+        install_hd(dest.parent)
     publish(dest, result, old, source.stat().st_mode)
     print(tr("Verified", "Проверено"), dest, f"({label(wanted)})")
     print("SHA-256", game.SHA256[wanted])
 
 
-def menu(can_restore=False):
+def menu(can_restore=False, edition="auto"):
     print(tr("Select an action", "Выберите действие"))
     print(tr("  1. All features", "  1. Всё"))
     print(tr("     Includes controls, staff transfers, copying, Shift purchases, research, hiring and market tools.",
              "     Также управление, перевод сотрудников, копирование, покупки с Shift, исследования, найм и рынок."))
-    print(tr("     SD edition. Uses the original game graphics.",
-             "     Версия SD. Используется оригинальная графика игры."))
+    if edition == "hd":
+        print(tr("     HD x4 textures and 12 graphics settings.",
+                 "     Текстуры HD ×4 и 12 настроек графики."))
+    elif edition == "sd":
+        print(tr("     SD edition. Uses the original game graphics.",
+                 "     Версия SD. Используется оригинальная графика игры."))
+    else:
+        print(tr("     Keeps HD on HD installations. New installations use SD.",
+                 "     Сохраняет HD при обновлении. Для чистой игры используется SD."))
     for number, feature in MENU.items():
         if feature != game.ALL:
             title = label(feature)
@@ -251,7 +279,13 @@ def main(argv=None):
         parents=[pre], allow_abbrev=False,
         description=tr("CMTS 5.3.1 x64 | Close the game. By default, back up and patch game.exe.",
                        "CMTS 5.3.1 x64 | Закройте игру. По умолчанию создаётся резервная копия и изменяется game.exe."))
-    parser.add_argument("--version", action="version", version=f"CMTS-enhanced {VERSION}")
+    edition = bundled_edition()
+    title = f"CMTS-enhanced {VERSION}" + ("" if edition == "auto" else " " + edition.upper())
+    parser.add_argument("--version", action="version", version=title)
+    if edition == "auto":
+        parser.add_argument("--edition", choices=("sd", "hd"), default="auto",
+                            help=tr("Graphics for all/tools. HD requires the bundled atlases.",
+                                    "Графика для all/tools. Для HD нужны атласы из репозитория."))
     parser.add_argument("file", nargs="?", help=tr("EXE or directory. Default",
                                                     "EXE или папка. По умолчанию") + f" — {DEFAULT_GAME_DIR}")
     action = parser.add_mutually_exclusive_group()
@@ -269,13 +303,14 @@ def main(argv=None):
                              help=tr("Back up and patch the input EXE (default)",
                                      "Создать резервную копию и изменить входной EXE (по умолчанию)"))
     args = parser.parse_args(argv)
+    edition = getattr(args, "edition", edition)
     if (args.status or args.restore) and (args.in_place or args.output):
         parser.error(tr("Do not specify a destination with --status or --restore",
                         "Не задавайте выходной файл для --status или --restore"))
     try:
         choice = "restore" if args.restore else args.patch
         if choice is None and not args.status:
-            print(f"CMTS-enhanced {VERSION} | Crypto Miner Tycoon Simulator 5.3.1 x64")
+            print(f"{title} | Crypto Miner Tycoon Simulator 5.3.1 x64")
             print(tr("Close the game before continuing.", "Закройте игру перед продолжением."))
         path = get_path(args.file)
         if args.status:
@@ -295,11 +330,11 @@ def main(argv=None):
                 print(tr("Separate copy", "Отдельная копия"), args.output, f"({state})")
             print(tr("Applying a patch keeps existing fixes.",
                      "При установке уже применённые исправления сохранятся."))
-            choice = menu(can_restore=args.output is None and backup_for(path).is_file())
+            choice = menu(can_restore=args.output is None and backup_for(path).is_file(), edition=edition)
         if choice == "restore":
             restore(path)
         elif choice:
-            apply(path, choice, output=args.output)
+            apply(path, choice, output=args.output, edition=edition)
         return 0
     except (PatchError, ValueError, OSError) as exc:
         print(tr("Error", "Ошибка"), exc, file=sys.stderr)

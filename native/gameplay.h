@@ -28,6 +28,23 @@ static char *digits(char *p,U n,int grouped) {
     *p=0;
     return p;
 }
+// World::onMouseActionUI has already formatted the localized area. Its
+// width/height getters read facility + 8 + 0x18/0x1c for that same area.
+API String *roomDimensions(String *label,const char *suffix,U length,P world) {
+    P room=PTR(world,0x96c8);
+    char buf[40];
+    if (room && length==1 && suffix[0]==')') {
+        int width=INT(room,0x20), height=INT(room,0x24);
+        if (width>0 && height>0) {
+            char *p=digits(append(buf,") · "),width,0);
+            p=digits(append(p," × "),height,0);
+            suffix=buf;
+            length=p-buf;
+        }
+    }
+    return FN(String*,0x6e90,String*,const char*,U)(label,suffix,length);
+}
+
 static void formatAmount(char *text,double value,int grouped) {
     if (!(value>0)) value=0;
     if (value>1e12) value=1e12;

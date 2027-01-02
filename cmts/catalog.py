@@ -8,6 +8,7 @@ from .payloads.legacy import (
     legacy0112, legacy0113, legacy0114, legacy0115,
     legacy0116, legacy0117, legacy0118,
     legacy_plan_sd, legacy_plan_hd, legacy_sample_sd, legacy_sample_hd,
+    legacy_topup_sd, legacy_topup_hd,
     legacy_empty_sd, legacy_empty_hd, legacy_fill_sd, legacy_fill_hd,
 )
 
@@ -25,6 +26,8 @@ CURRENT_HD = "19 HD"
 REVISIONS = {
     CURRENT_HD: Revision(controls_hd, "-tools-v0119-hd", hd=True),
     CURRENT_SD: Revision(controls_sd, "-tools"),
+    "19-dev.5 HD": Revision(legacy_topup_hd, "-tools-topup-hd", hd=True),
+    "19-dev.5 SD": Revision(legacy_topup_sd, "-tools-topup-sd"),
     "19-dev.4 HD": Revision(legacy_fill_hd, "-tools-fill-hd", hd=True),
     "19-dev.4 SD": Revision(legacy_fill_sd, "-tools-fill-sd"),
     "19-dev.3 HD": Revision(legacy_empty_hd, "-tools-empty-hd", hd=True),

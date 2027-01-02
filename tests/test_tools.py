@@ -73,6 +73,23 @@ class ControlsTests(unittest.TestCase):
         self.assertEqual(self.r('RIP'), 0x600000)
         return self.r('EAX')
 
+    def test_room_dimensions_append_to_localized_area(self):
+        def append_suffix():
+            self.assertEqual(self.r('RCX'), self.dst)
+            suffix = bytes(self.cpu.mem_read(self.r('RDX'), self.r('R8')))
+            self.assertEqual(suffix.decode(), expected)
+            return self.dst
+
+        self.stub(0x6e90, append_suffix)
+        self.r('RSI', self.w)
+        self.cpu.mem_write(self.src, b')')
+        for width, height, expected in ((46, 46, ') · 46 × 46'), (12, 6, ') · 12 × 6'),
+                                        (6, 12, ') · 6 × 12'), (1, 1, ') · 1 × 1'),
+                                        (0, 5, ')'), (7, -1, ')'), (0, 0, ')')):
+            self.put(self.w + 0x96c8, 'Q', self.obj if width or height else 0)
+            self.put(self.obj + 0x20, 'ii', width, height)
+            self.assertEqual(self.run_hook(0x43490, self.dst, self.src, 1), self.dst)
+
     def key(self, scan, up=False, repeat=0):
         self.r('RDI' if up else 'RBP', self.ev)
         self.put(self.ev + 13, 'BxxI', repeat, scan)

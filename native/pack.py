@@ -7,6 +7,7 @@ import zlib
 import pefile
 
 SITES = {
+    0x43490: (0x6e90,'roomDimensions'),
     0x83ebb: (0x796a0,'drawMotors'),
     0x83d0f: (0x1a4690,'drawItemFrame'),
     0x83e47: (0x1a4690,'drawItemFrame'),
@@ -81,6 +82,10 @@ def pack(path):
     for e in dll.DIRECTORY_ENTRY_EXCEPTION:
         r = e.struct
         entries.append(tuple(k - 0x1000 for k in (r.BeginAddress, r.EndAddress, r.UnwindData)))
+    # World::onMouseActionUI keeps World in rsi. Pass it as argument 4.
+    at = len(code)
+    code.extend(struct.pack('<BBBBi', 0x49, 0x89, 0xf1, 0xe9, exports['roomDimensions'] - at - 8))
+    exports['roomDimensions'] = at
     # Leaf adapters pass the caller's SDL event in r8 (rbp down, rdi up).
     for name, source in [('worldKeyDown', 0xe8), ('keyDown', 0xe8), ('keyUp', 0xf8)]:
         at = len(code)

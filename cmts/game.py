@@ -123,6 +123,23 @@ def combine(*states):
     return base
 
 
+def select_edition(target, edition):
+    """Use only after an explicit request for all features or gameplay tools."""
+    if edition == "auto":
+        return target
+    version = {"sd": CURRENT_SD, "hd": CURRENT_HD}[edition]
+    return TOOL_STATES[version][WITHOUT_TOOLS[target]]
+
+
+def includes(target, previous):
+    """Allow an edition switch without dropping any installed feature."""
+    union = combine(previous, target)
+    if target in WITH_TOOLS.values():
+        # combine() normally preserves HD. Explicit SD may disable it.
+        union = select_edition(union, "sd")
+    return union == target
+
+
 def _combine_features(*states):
     base = _combine_ui(*(base_state(s) for s in states))
     if any(WITHOUT_CASES.get(s, s) in WITHOUT_POWER for s in states):
@@ -185,7 +202,7 @@ def build(data, request):
 def build_target(data, target):
     """Assemble a verified union, including features retained from an output."""
     current = identify(data)
-    if current is None or target not in SHA256 or combine(current, target) != target:
+    if current is None or target not in SHA256 or not includes(target, current):
         raise ValueError("Unsupported feature combination")
     if current == target:
         return data

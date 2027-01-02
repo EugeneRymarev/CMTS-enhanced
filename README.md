@@ -2,13 +2,13 @@
 
 **English** · [Русский](README.ru.md) · [Project on GitHub](https://github.com/EugeneRymarev/CMTS-enhanced)
 
-**[Download CMTS-enhanced 0.1.18 SD for Windows x64](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.18/CMTS-enhanced.exe)** · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.18)
+**0.1.19 · Windows x64** · [Download HD](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-HD.exe) · [Download SD](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-SD.exe) · [Release notes and SHA-256](https://github.com/EugeneRymarev/CMTS-enhanced/releases/tag/v0.1.19)
 
 An unofficial patcher for **Crypto Miner Tycoon Simulator 5.3.1, Windows x64**. Choose text layout fixes, garage stacks, FPGA/ASIC power buttons and bulk case and motherboard transfers as well as keyboard controls, staff transfers, area copying, research estimates, hiring filters and market tools. The patcher backs up and updates `game.exe`. Launch the game with the usual Play button in Steam.
 
 ## Paste from the [rack planner](docs/CMTS-Layouts.html)
 
-This feature is in the `main` source tree (0.1.19-dev.5). Releases 0.1.17 and 0.1.18 predate it. Close the game and run `python patcher.py --patch tools` from the [extracted project](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/heads/main.zip). The patch keeps the texture controls on HD installations and uses SD for a clean game.
+In either edition of 0.1.19, select **1** or use `--patch tools`. Hover over a room in the right sidebar to get its dimensions for the planner. The tooltip shows the plot width and height in tiles alongside the total area, for example **XMR (2116 tiles) · 46 × 46**.
 
 1. Open the local `docs/CMTS-Layouts.html` file. Click **Copy plan** below a layout. For a single block, select it under “Block assembly” and click **Copy block**. If the browser highlights a code, press **Ctrl+C**.
 2. With an empty cursor, choose how to fill the layout.
@@ -21,7 +21,7 @@ The Windows clipboard contains only dimensions, cabinet and AC positions, and ca
 
 ## Fill or top up 45U cabinets
 
-Available in the **Tools** patch on `main` (0.1.19-dev.5). This works with manually placed cabinets and planner layouts.
+Both editions of 0.1.19 support manually placed cabinets and planner layouts.
 
 1. Finish or cancel any area selection. With an empty cursor, hover over the floor of the room and press **Ctrl+F**.
 2. Select **Empty** for cabinets with no devices or shelves, **Partial** for cabinets that already contain at least one item, or **All** for both. The dialog starts on Empty if any empty cabinets exist, otherwise on Partial.
@@ -38,15 +38,15 @@ The game checks stock and funds before placing anything. If a missing part canno
 
 | Edition | Graphics | Download |
 | --- | --- | --- |
-| **0.1.18 SD** | Original textures. No quality selector. | [8.66 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.18/CMTS-enhanced.exe) |
-| **0.1.17 HD** | HD ×4 with 12 independent switches. | [94.1 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.17/CMTS-enhanced.exe) |
+| **0.1.19 SD** | Original textures. No quality selector. | [9.39 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-SD.exe) |
+| **0.1.19 HD** | HD ×4 with 12 independent switches. | [94.87 MB](https://github.com/EugeneRymarev/CMTS-enhanced/releases/download/v0.1.19/CMTS-enhanced-HD.exe) |
 
 - **Large farms.** Zoom out two more steps. In the pause menu you can disable equipment animations permanently or only while zoomed out.
 - **Moving equipment.** Press **Ctrl+X** on one corner and click the opposite corner. Rotate the preview with **R** if enabled. Left-click to move or right-click to cancel. If some items cannot fit, the game asks before sending them to the garage. **Ctrl+V** offers partial placement or replacement where possible. Reused, fully assembled garage racks keep the installation state of their contents.
 - **Walls.** Hold **Alt** and drag the base of a wall with the left mouse button. Check the materials and cost before releasing. Right-click or press Esc to cancel. Allow time for construction.
 - **Market and hiring.** The market always shows the available purchase quantity and marks wheel input. The update fixes a crash when filtering candidates by salary.
 
-**Switching from HD to SD?** Run 0.1.18 and choose **1** or use `--patch tools`. The new game EXE ignores any existing `gfx/hd4x` files. You can keep them. The original backup stays in place. To return to HD, restore a compatible pre-SD backup before running 0.1.17.
+**Switching editions.** Run the desired edition and choose **1** or use `--patch tools`. Your backup stays in place. SD ignores files in `gfx/hd4x`. HD adds missing textures and preserves existing files. Options 2–5 keep the current graphics.
 
 ![Same room in SD on the left and HD on the right](docs/compare/sd-hd-41.png)
 
@@ -54,7 +54,7 @@ The game checks stock and funds before placing anything. If a missing part canno
 
 ## Quick start
 
-1. Close the game. Download `CMTS-enhanced.exe` from the release. No Python installation is required.
+1. Close the game. Download either `CMTS-enhanced-HD.exe` or `CMTS-enhanced-SD.exe`. No Python installation is required.
 2. Double-click the patcher from any folder. By default it looks for `game.exe` in `C:\Program Files (x86)\Steam\steamapps\common\Crypto Miner Tycoon Simulator`.
 3. Check the displayed path, type an action number and press Enter. When the patcher reports “Verified”, launch the game in Steam.
 
@@ -70,7 +70,7 @@ The game checks stock and funds before placing anything. If a missing part canno
 | 6 | `--restore` | Restore the EXE when a backup exists |
 | 7 | | Exit without writing |
 
-**Upgrading from 0.1–0.1.17?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `CMTS-enhanced.exe --patch tools`. This preserves your installed transfer rules and backup.
+**Upgrading from 0.1–0.1.18?** Close the game and choose **1** for all current features. To install or update the controls, staff transfers and gameplay tools, run `--patch tools`. This preserves your installed transfer rules and backup.
 
 **Backup and rollback.** Before the first change, the patcher saves and verifies `game.exe.cmts.bak` alongside the EXE. It never overwrites that backup. If saving or verification fails, installation stops. To roll back, close the game, run the patcher again and select **6**. The backup stays in place. If you started from a modified EXE, restore returns you to that build.
 
@@ -78,24 +78,24 @@ The game checks stock and funds before placing anything. If a missing part canno
 
 ## Command line
 
-For the default Steam folder, omit the path. The first command only checks the detected file. The second installs all features.
+The examples use SD. For HD, substitute `CMTS-enhanced-HD.exe`. For the default Steam folder, omit the path. The first command only checks the detected file. The second installs all features.
 
 ```powershell
-.\CMTS-enhanced.exe --status
-.\CMTS-enhanced.exe --patch all
+.\CMTS-enhanced-SD.exe --status
+.\CMTS-enhanced-SD.exe --patch all
 ```
 
 For a different Steam library, set your own path in the first line. This example installs each fix separately.
 
 ```powershell
 $game = 'D:\SteamLibrary\steamapps\common\Crypto Miner Tycoon Simulator\game.exe'
-.\CMTS-enhanced.exe "$game" --status
-.\CMTS-enhanced.exe "$game" --patch text
-.\CMTS-enhanced.exe "$game" --patch garage
-.\CMTS-enhanced.exe "$game" --patch power
-.\CMTS-enhanced.exe "$game" --patch cases
-.\CMTS-enhanced.exe "$game" --patch tools
-.\CMTS-enhanced.exe "$game" --patch all
+.\CMTS-enhanced-SD.exe "$game" --status
+.\CMTS-enhanced-SD.exe "$game" --patch text
+.\CMTS-enhanced-SD.exe "$game" --patch garage
+.\CMTS-enhanced-SD.exe "$game" --patch power
+.\CMTS-enhanced-SD.exe "$game" --patch cases
+.\CMTS-enhanced-SD.exe "$game" --patch tools
+.\CMTS-enhanced-SD.exe "$game" --patch all
 ```
 
 `--status` only checks the file. The first patch saves a backup and fixes the layout. The next four add garage stacks, power buttons, component transfers and the new tools. The last reports **Already applied**, leaving the file and its timestamp alone. The older `--in-place` flag is still accepted and now describes the default.
@@ -103,15 +103,17 @@ $game = 'D:\SteamLibrary\steamapps\common\Crypto Miner Tycoon Simulator\game.exe
 Patches are additive. To remove individual features, restore your clean backup first. To make a separate variant, use `-o`.
 
 ```powershell
-.\CMTS-enhanced.exe "$game" --restore
-.\CMTS-enhanced.exe "$game" --patch garage -o (Join-Path (Split-Path $game) 'game-garage.exe')
+.\CMTS-enhanced-SD.exe "$game" --restore
+.\CMTS-enhanced-SD.exe "$game" --patch garage -o (Join-Path (Split-Path $game) 'game-garage.exe')
 ```
 
 With `-o`, the input is unchanged. A new copy inherits any fixes already present in the input file. Reusing a supported output also keeps the fixes in that file.
 
 ### Running from source
 
-Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.18.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep the extracted directory structure intact. Running the script needs no external packages.
+Use Python 3.10 or newer. [Download the source](https://github.com/EugeneRymarev/CMTS-enhanced/archive/refs/tags/v0.1.19.zip), extract it and open PowerShell in the directory containing `patcher.py`. Keep the extracted directory structure intact. Running the script needs no external packages.
+
+The script preserves HD on upgrades and defaults to SD on a clean install. Add `--edition hd` or `--edition sd` to `--patch all` or `--patch tools` to choose explicitly. For HD, clone the repository with Git. The ZIP omits `gfx/hd4x`.
 
 ```powershell
 python .\patcher.py --lang en
@@ -282,7 +284,7 @@ The first four comparisons render the original SD and 0.1.17 HD atlases at match
 | --- | --- |
 | Garage, market, phone and settings use the original green buttons. | HD gives each symbol its own color on a dark button. |
 
-**Optional update for 0.1.17 HD.** The close button now has a centered X, and the chair icon has a symmetrical back and legs. The published installer still includes the earlier artwork. To use the updated icons, close the game, back up `gfx/hd4x/build.png` and `gfx/hd4x/pack.png`, then replace them with [build.png](https://raw.githubusercontent.com/EugeneRymarev/CMTS-enhanced/main/gfx/hd4x/build.png) and [pack.png](https://raw.githubusercontent.com/EugeneRymarev/CMTS-enhanced/main/gfx/hd4x/pack.png). This replaces both atlases in full. Skip this step for SD.
+**Updated HD icons.** Version 0.1.19 centers the X and aligns the chair back and legs. If older icons remain, close the game, move `build.png` and `pack.png` from `gfx/hd4x` to a separate backup folder, then run HD and choose **1** again.
 
 #### 44. Choose graphics by category
 
@@ -290,7 +292,7 @@ The first four comparisons render the original SD and 0.1.17 HD atlases at match
 
 | Before | After |
 | --- | --- |
-| Every category uses SD in the original game and in 0.1.18. | **0.1.17 HD only.** In **Esc → Graphics HD / SD**, pick All HD, All SD or mix 12 categories. The game remembers your choices. |
+| Every category uses SD in the original game and in 0.1.19 SD. | **0.1.19 HD only.** In **Esc → Graphics HD / SD**, pick All HD, All SD or mix 12 categories. The game remembers your choices. |
 
 <a id="gameplay-17"></a>
 
@@ -800,9 +802,9 @@ To run the optional garage, power and transfer tests, install `unicorn==2.1.4` w
 
 ### Building the Windows x64 executable
 
-Tested with Python 3.12.10 x64 and PyInstaller 6.17.0. The script writes `dist/CMTS-enhanced.exe`.
+Tested with Python 3.12.10 x64 and PyInstaller 6.17.0. Use a full Git clone to build both editions. The script writes `CMTS-enhanced-SD.exe` and `CMTS-enhanced-HD.exe` to `dist`. For a single edition use `-Edition SD` or `-Edition HD`.
 
 ```powershell
 python -m pip install pyinstaller==6.17.0
-.\windows\build.ps1
+.\windows\build.ps1 -Edition Both
 ```
